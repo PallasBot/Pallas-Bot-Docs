@@ -15,6 +15,8 @@
   "src/common/webui/api/07-instances-configs.md",
   "src/common/webui/api/08-update-ai.md",
   "src/common/webui/api/09-agent-platform.md",
+  "src/common/webui/api/10-sharing-groups.md",
+  "src/common/webui/api/11-jargon.md",
   "src/common/webui/api/index.md",
   "src/deploy/faq.md",
   "src/developer/architecture/agent-lifecycle.md",

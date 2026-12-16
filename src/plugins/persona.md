@@ -30,7 +30,7 @@
 - 「牛牛测试机」等句首专名：通称会命中；应用该号的长别名/点名路由做独占，而不是靠后界名单。
 - 教称呼仍可用既有说法（如「××就是你」）；学到的专属自称会进自称注入与点名路由。
 
-同群多号听感还会受自动牛格指纹（按账号 archetype / seed 的短接话约束）与表达库「本号优先、短窗少滚同一母题」影响，不只靠数值轴。
+同群多号听感还会受自动牛格指纹（按账号 archetype / seed 的短接话约束）与群语义风格参考「本号优先、短窗少滚同一母题」影响，不只靠数值轴。
 
 自动牛格是账号级人格/表达指纹，不承载临时情绪。怒气是按 Bot、群和用户隔离的短期状态，好感是长期关系状态；攻击导致的怒气或好感变化都不会改写 archetype、seed 或牛格指纹。
 
@@ -58,7 +58,7 @@
 - 点名让出：[`pallas/core/platform/ingress/alias_route.py`](https://github.com/PallasBot/Pallas-Bot/tree/main/pallas/core/platform/ingress/alias_route.py)
 - 接入：[`packages/repeater/`](https://github.com/PallasBot/Pallas-Bot/tree/main/packages/repeater/)、[`packages/llm_chat/`](https://github.com/PallasBot/Pallas-Bot/tree/main/packages/llm_chat/)
 
-要点：牛级差异来自账号派生的牛格 / 指纹 + 专属自称；群级风格与表达参考来自本群学习，不是写死整段人设模板。手写分层 / 场景正反例属后续能力，见协作区任务排期。
+要点：牛级差异来自账号派生的牛格 / 指纹 + 专属自称；群级风格与表达参考来自本群学习，不是写死整段人设模板。手写分层属后续能力，见协作区任务排期。
 
 ## 相关链接
 

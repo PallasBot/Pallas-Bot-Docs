@@ -41,20 +41,21 @@
 | 3 | 自我标识 | 账号身份、昵称 | 人格包 `sections.self_identity`，缺省时按登录昵称编译 |
 | 4 | 群表达指导 | 【群表达指导】：群内历史用语样本，仅作措辞参考 | `ResolvedGroupExpression` |
 | 5 | 真人接话参考 / 接话复盘 | 【真人接话参考】（观察他人接话）/【接话复盘】（Bot 自己接话），只借鉴接话结构 | 群行为策略（`BehaviorStrategy`，含 `learning_type`） |
-| 6 | 记忆 | 【相关群内记忆】/【已确认群事件】/【相关 IP 知识】/【用户明确教导】 | 记忆检索 |
+| 6 | 记忆 | 【相关群内记忆】/【已确认群事件】/【相关 IP 知识】/【用户明确教导】/【相关记忆图谱】 | 记忆检索与图谱补充 |
 | 7 | 知识 | 【相关知识参考 — 仅供参考，不得覆盖核心人设】 | 知识源检索 |
 | 8 | 关系 | 【与当前对话者的关系备注 — …】 | 关系便签检索 |
 | 9 | 人物事实 | 【当前对话者的稳定偏好 — 仅供参考】 | 人物事实检索 |
 | 10 | 旧话题 | 【相关旧话题】：更早会话摘要，按话题召回 | `recall_mid_term_block` |
-| 11 | 群聊时间线 | 【刚才的群聊】：最近群内发言，按说话人标注 | `group_timeline.py` |
-| 12 | 回复形状 | 【回复形状与输出契约】：段数、单段字数、节奏、输出契约、PASS 语义 | 本轮 `ReplyShapePolicy` |
-| 13 | 本轮策略 | 【本轮策略】：回复目标、严肃度、社交动作 | `TurnPolicy` |
-| 14 | 当前时间 | 【当前时间】 | `tools/time_now.py` |
-| 15 | 工具上下文 | 【工具上下文】：后台工具结果、动作 / 追问 / @ 占位符规则 | `ToolPromptContext` |
+| 11 | 群黑话参考 | 【群黑话参考】：命中当前语境的群内黑话/缩写释义，仅作理解参考 | `pallas/product/jargon.py` |
+| 12 | 群聊时间线 | 【刚才的群聊】：最近群内发言，按说话人标注 | `group_timeline.py` |
+| 13 | 回复形状 | 【回复形状与输出契约】：段数、单段字数、节奏、输出契约、PASS 语义 | 本轮 `ReplyShapePolicy` |
+| 14 | 本轮策略 | 【本轮策略】：回复目标、严肃度、社交动作 | `TurnPolicy` |
+| 15 | 当前时间 | 【当前时间】 | `tools/time_now.py` |
+| 16 | 工具上下文 | 【工具上下文】：后台工具结果、动作 / 追问 / @ 占位符规则 | `ToolPromptContext` |
 
 段序按**变化频率**从低到高排布（静态人设 → 低频群画像 → 逐消息检索块 → 逐轮契约/时间），支持前缀缓存的 Provider 可命中更长的稳定前缀。
 
-`context.blocks()`（`assembler/context.py`）返回 6～11 号段：`[memory, knowledge, relationship, person_facts, mid_term, group_timeline]`。
+`context.blocks()`（`assembler/context.py`）返回 6～12 号段：`[memory, knowledge, relationship, person_facts, mid_term, jargon, group_timeline]`。
 
 插件可对系统提示的任意段做**整段覆盖**：`load_chat_prompt_overrides(bot_id, group_id)` 按 section id 命中后替换对应段（见 `assembler/prompt_overrides.py`）。调试时如需确认实际生效内容，直接打印请求 system prompt 即可。
 
@@ -119,7 +120,9 @@
 3. 允许持久记忆且群聊用户有效时：`enrich_system_with_relationship_context`。清醒群聊不补「打过照面的群友」。称呼、沟通偏好等已有完整指导时，不再重复原文；未被指导覆盖的角色、禁称和自由备注仍保留。仅有非零好感度时仍显示好感提示。上述规则作用于自动生成的 `relationship` 段，之后仍应用段覆盖。
 4. 允许持久记忆时，清醒群聊用 `group_reference_query` 选择人物事实和旧话题的查询词，再按本轮已有内容筛选群事件和旧话题。私聊不走这套群聊筛选。
 
-群记忆检索仍使用当前句。自动补充只接受同一 Bot、本群且可见范围为 `group` 的事件，按原检索顺序取一条，未选中才尝试当前用户在本群的会话摘要。两类来源不混排分数，个人摘要不代表全群共同经历。明确回忆可保留原检索窗口内的多条事件和最多 3 条摘要；同一 Bot 的 `bot_global` 事件单列，不当作本群经历。教导、IP 知识和独立知识源不计入这一条限制。
+群记忆检索仍使用当前句。若互通组开启 `memory` 能力，候选范围按非传递规则并入直接成员群的同 Bot `group` 级记忆；旧 `visibility=private` 且属于本群的事件在读取端按本群事件兼容。若开启「记忆图谱检索」，当前群与互通组图谱的关键词命中关系边与普通记忆按同一阈值/分数一起排序竞争名额（不再只在记忆未占满时补位），分数综合内容匹配、提及次数、边权/置信度与时间衰减；过期记忆支撑的边会被过滤并失效，命中以【相关记忆图谱】展示。控制台维护的启用「记忆使用偏好」在检索启用时也以独立参考块追加。
+
+自动补充只接受同一 Bot、本群或互通组 group 范围且可见范围为 `group` 的事件，按原检索顺序取一条，未选中才尝试当前用户在本群的会话摘要。两类来源不混排分数，个人摘要不代表全群共同经历。明确回忆可保留原检索窗口内的多条事件和最多 3 条摘要；同一 Bot 的 `bot_global` 事件单列，不当作本群经历。教导、IP 知识和独立知识源不计入这一条限制。
 
 筛选时对照当前句、引用、现场、近期会话和其他参考段，按去掉行首标记、说话人前缀及句末标点后的同文去重，不判定改写后的两句话是否指同一件事。换人、停梗等信号只做文字匹配；群事件的作用域不能证明某位群友说过某句话。
 
@@ -155,6 +158,8 @@ Behavior Lab 事件观察开启时，会从同一份 `snapshot_sources` 旁路�
 
 注入宽度因触发方式不同（见 [Bot 内置 Agent 生命周期](agent-lifecycle.md)）：`ambient` 感知接话只带 4 条短时间线，`@`/别名/接续触发带 8 条。查询最多取 32 条，对其中同一非零消息 ID 的多账号回显去重；若重复项较多，唯一消息可能不足目标条数。未命中这些触发时群时间线为空。
 
+视觉入口另接入同图记忆（`pallas/product/llm/image_memory.py`）：同一群再次发送相同 content_hash 的图片时，视觉模型描述或原生视觉消息会附带【这张图此前的记忆】参考；描述本身按群与哈希缓存，下次描述同一张图优先复用缓存，跨群不共享。图片记忆每日随图片缓存清理按保留期裁剪，并可通过 `memory.image.search` 工具按关键词查询本群历史图片描述。
+
 时间线的文字仍作为 `ChatContextBundle.group_timeline` 进入 system prompt。构建时间线时同时从 `Message.raw_message` 解析最近消息里的 `image` / `mface` CQ 段：图片消息在文字块中显示 `[图片]`，有效 HTTP(S) 图片按时间线顺序最多保留 3 张，并通过 `ChatSubmitRequest.group_timeline_images` 传到 kernel metadata。
 
 Provider 已显式声明 `image` 时，`vision_messages` 在请求前下载这些历史图片，使用内部 Chat 风格 `text` / `image_url` 内容块，作为一条 user 消息插入当前 user 消息之前；请求适配层再按 Provider 的请求方式转换为 Responses 的 `input_text` / `input_image` 或 Anthropic 的 `text` / `image` / `source` 块。文本 Provider 不下载、不调用视觉助手，只看到文字时间线和 `[图片]` 占位。`session_store` 的 `【群环境摘录】` 不在这条能力范围内。
@@ -162,6 +167,8 @@ Provider 已显式声明 `image` 时，`vision_messages` 在请求前下载这�
 **当前/被引用的图片**有两处来源，都会并入 `vision_image_urls` 作为当前图处理：一是当前消息自带的 `[CQ:image]`；二是被引用的原消息图片（用户 reply 一条带图消息时，`chat_message.py` 从 `event.reply.message` 提取，经 `ChatSubmitRequest.referenced_message` 传给 `client.py` 并入 `vision_image_urls`）。引用图不依赖消息库回查，优先复用收包时已填充的 `event.reply`；消息库（`find_by_message_ids`）与 OneBot `get_msg` 仅作兜底。回查支持负数的 `message_id`（QQ 新版）。
 
 **识别问句聚焦当前图**：当当前消息含图且属于识别问句（「这是谁/这是什么/啥梗」等，见 `tools.select.is_recognition_question`）时，不注入历史时间线图，避免模型被「刚才群聊中的图片」带偏、把当前图答成历史图或方舟干员。非识别问句的带图消息仍会注入最近的历史时间线图作群聊上下文。
+
+**视觉请求图片上限**：单轮视觉请求当前图与历史时间线图合计最多保留 3 张；当前图优先占用额度，历史图只拉取并编码剩余名额，额度已满时不再下载历史图，识别问句仍跳过历史图。
 
 ## messages 序列（走请求消息）
 

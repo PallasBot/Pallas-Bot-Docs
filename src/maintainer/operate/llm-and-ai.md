@@ -181,18 +181,23 @@ LLM_EMBEDDING_PROVIDER=local
 
 | 变量 | 默认 | 说明 |
 |------|------|------|
-| `LLM_MEMORY_AUTO_EPISODE_ENABLED` | 开 | 有价值发言自动写入 episode |
+| `LLM_MEMORY_AUTO_EPISODE_ENABLED` | 关 | 有价值发言逐条写入 episode（旧启发式，默认关） |
+| `LLM_MEMORY_AUTO_EPISODE_SUMMARY_ENABLED` | 开 | 多人共同事件自动摘要群记忆（独立开关） |
+| `LLM_MEMORY_GRAPH_EXTRACT_ENABLED` | 开 | 记忆图谱抽取总能力开关 |
+| `LLM_MEMORY_GRAPH_EXTRACT_ON_WRITE` | 关 | 自动记忆/人物事实写入后后台异步抽取实体关系 |
+| `LLM_MEMORY_GRAPH_EXTRACT_ON_WRITE_GROUP_IDS` | `[]` | 写入后自动抽取的灰度群号（JSON 数组；留空=所有群） |
+| `LLM_MEMORY_GRAPH_RETRIEVE_ENABLED` | 开 | 对话检索时让当前群图谱关系与普通记忆一起参与排序 |
 | `LLM_KNOWLEDGE_SOURCES_ENABLED` | 开 | 知识源总闸 |
 | `LLM_KNOWLEDGE_FILE_INGEST_ENABLED` | 开 | 扫描 `data/pallas_knowledge/` |
 | `LLM_RELATIONSHIP_NOTES_ENABLED` | 开 | 关系备注 |
 
 关系便签正文有三种来源：人工教导（「记住关系：」）、规则观察句式、好感度 LLM 兜底（`LLM_RELATIONSHIP_AFFINITY_LLM_DAILY_LIMIT` 与独立冷却内）顺带归纳的稳定特征句——仅限当前消息直接表达的身份/称呼/偏好/关系事实，推断与人格评判会被确定性准入拦截，与好感度强弱解耦；只有好感度分数而无正文属正常现象。存量自动正文可用 ops 入口 `cleanup_observed_relationship_facts`（默认 dry-run 只统计，显式确认后写回，不触碰教导内容）。
 
-模型也可通过 tools `memory.search` / `memory.save` 主动检索与写入。控制台：`GET/POST /pallas/api/llm/conversation-kernel/memory`、`GET /pallas/api/llm/knowledge/sources`。
+模型也可通过 tools `memory.search` / `memory.save` 主动检索与写入。控制台：`GET/POST /pallas/api/llm/conversation-kernel/memory`、`POST /llm/conversation-kernel/memory/delete`（可 `dry_run` 预览）、`POST /llm/conversation-kernel/memory/correct`、`GET /pallas/api/llm/knowledge/sources`。
 
 排障：会话「记不住」先查 `LLM_SESSION_ENABLED`、Provider 是否测通，以及数据库是否已初始化（PG 或 Mongo）。群记忆 / 关系便签同需对应开关与存储就绪；向量检索异常时回落关键词。
 
-人物事实、观察队列、口癖与任务见控制台 **AI 观测**；分段说明见 [AI 扩展 · 观测与策略](/guide/ai#聊得起来之后ai-观测与对话策略)。
+人物事实、关系与任务见控制台 **AI 观测**；分段说明见 [AI 扩展 · 观测与策略](/guide/ai#聊得起来之后ai-观测与对话策略)。
 
 ### 联网搜索不生效
 

@@ -25,7 +25,7 @@
 
 Repeater 回放入站消息时优先将 OneBot `original_message`（入站结构快照）序列化为 CQ；`get_message()` 返回的可变 `message` 可能已被预处理器修改。学习与 message outbox、扇出 payload 和全局消息记录共用这一原始结构，保留 Markdown、mface、mention 与 reply 字段。历史答案只在回复记录前跳过已确认无效的空 Markdown / 不可用 mface 整条消息；合法后续答案与未知扩展段仍保留，主动发言则在选择和去重记录前过滤同类无效句子。
 
-工具循环会在模型提出 tool call 后执行工具、将结果追加回上下文并继续补全。默认工具集会按场景选择；延迟公开的工具可由 `tools.find` 发现，并在同一用户轮次的下一次模型请求加入可调用集合（不接受其发现同批中尚未开放的工具调用）。缺参启发式提供追问提示；工具执行前还会按 schema 校验必填参数，缺参时不调用 handler，而是按会话主体记录 10 分钟有效的待补草稿，下一轮合并新参数（新值覆盖旧值）后执行，原用户明确取消即清理。长工具结果和带图片引用的结果按会话主体保存 10 分钟，上下文使用带 result_id 的压缩预览并通过 `tools.read_result` 回查原文；关联图片通过 `tools.send_result_image` 投递，明确区分发送中、已送达、明确失败和结果未确认；不自动重发未确认的投递。同一批多工具逐个保留各自成功/失败结果；只读工具的可恢复错误最多自动重试一次，副作用工具不自动重试。后台工具任务按会话主体且以 `idempotency_key` 幂等受理，终态结果不可被迟到回调改写或重复生成事件；媒体 callback 非法状态在 claim 前拒绝，重复或乱序事件不重复投递。查询工具有单轮调用预算、重复参数去重和最终回答阶段；副作用工具成功后自由生成文本会静默丢弃，显式 `chat.reply` 仍可发可见文本，系统不对其自然语言语义做防重复判定。延迟完成的外部工具只派发任务；任务结果由其自身通道回传，不阻塞当前 LLM 回复。
+工具循环会在模型提出 tool call 后执行工具、将结果追加回上下文并继续补全。默认工具集会按场景选择；延迟公开的工具可由 `tools.find` 发现，并在同一用户轮次的下一次模型请求加入可调用集合（不接受其发现同批中尚未开放的工具调用）。缺参启发式提供追问提示；工具执行前还会按 schema 校验必填参数，缺参时不调用 handler，而是按会话主体记录 10 分钟有效的待补草稿，下一轮合并新参数（新值覆盖旧值）后执行，原用户明确取消即清理。需要审批的工具在参数完整后先记录待确认草稿，当前用户明确确认后仅在工具名与参数完全一致时授予本次执行权限。长工具结果和带图片引用的结果按会话主体保存 1 小时、每主体最多 20 条，上下文使用带 result_id 的压缩预览并通过 `tools.read_result` 回查原文；关联图片通过 `tools.send_result_image` 投递，明确区分发送中、已送达、明确失败和结果未确认；不自动重发未确认的投递。同一批多工具逐个保留各自成功/失败结果；只读工具的可恢复错误最多自动重试一次，副作用工具不自动重试。联网工具可通过 `background=true` 显式转后台，后台工具任务按会话主体且以 `idempotency_key` 幂等受理，终态结果不可被迟到回调改写或重复生成事件；完成时会生成后台结果唤醒任务并回投原会话，原会话工具轮询消费事件后取消重复回投。媒体 callback 非法状态在 claim 前拒绝，重复或乱序事件不重复投递。查询工具有单轮调用预算、重复参数去重和最终回答阶段；副作用工具成功后自由生成文本会静默丢弃，显式 `chat.reply` 仍可发可见文本，系统不对其自然语言语义做防重复判定。延迟完成的外部工具只派发任务；任务结果由其自身通道回传，不阻塞当前 LLM 回复。
 
 显式查询超过 3 秒且已经开始实际工具调用时，kernel 最多发送一次“我查一下。”进度气泡；发送前重新检查 live 开关。该气泡不写入会话历史、表达学习或最终答案上下文。
 
@@ -39,7 +39,7 @@ Repeater 回放入站消息时优先将 OneBot `original_message`（入站结构
 
 | 步骤 | 位置 | 说明 |
 | --- | --- | --- |
-| 表达语料直投 | `kernel_runner.py` | 表达库 `direct_candidate` 通过去重与配额时直接投递真实语料，跳过 Provider |
+| 群表达直投 | `kernel_runner.py` | 群语义风格 `direct_candidate` 通过去重与配额时直接投递真实语料，跳过 Provider |
 | 生成 + 工具循环 | `complete_with_tool_loop` | 模型提 tool call → 执行工具 → 结果回填上下文继续补全 |
 | 人设输出防火墙 | `pallas/product/llm/persona_output_firewall.py` | 命中规则可带修正指令重试，或回落 fallback |
 | JSON 契约解析 | `structured_reply.py` `parse_structured_reply` | 期望 `reply_segments` 数组逐条成气泡；纯文本退化单段 |
@@ -54,6 +54,8 @@ Repeater 回放入站消息时优先将 OneBot `original_message`（入站结构
 发送队列的 `errors` 与 `errors_by_operation` 统计每次失败的适配器调用；重试后最终成功仍会保留先前失败次数。`message`、`interaction`、`other` 分桶用于区分正文投递、表情 / 戳一戳等互动和未分类 API，不等价于最终投递结果；`DeliveryOutcome` 仍按真实回执判断。
 
 LLM 回调的文本发送会用异步上下文标记来源，供 `BaseBot.on_called_api` 的普通表情跟随后续任务继承；结构化表情走同一来源标记。LLM 来源在取图前及缓存读取后、实际发图前复核共享出口门禁。视觉表情任务将可选 `delivery.llm_origin` 持久化，work handler 与最终 dispatcher 继续检查；关闸时以固定原因落为 `failed`，不伪报 `sent`。缺少来源标记的既有视觉任务和 Repeater 发送保持原行为。
+
+表情语义标签在受控标签之外保存可选描述向量（`StickerSemanticLabel.embedding/embedding_model`）：标注任务在现有 Embedding 能力可用时写入 caption + 情绪/动作/语气/用途的向量；表情选择在候选标签存在同模型向量时把 query 向量余弦相似度并入排序分，stub/keyword 模式或缺少向量的旧标签自动退回原受控标签排序。实际发送前，带受控意图的候选若已有标签但无任何情绪/动作/语气/用途/语义命中则跳过，不硬发不相关图；接近分候选在 top 3 内按分数加权随机选择，避免长期总是同一张。标签缺失时仍保留懒标注与视觉精挑链路。
 
 ## LLM turn telemetry
 
@@ -77,6 +79,12 @@ Bot 进程启动后约 5 分钟开始的同一 6 小时清理任务，只扫描�
 
 自动保留的信任边界是 Pallas 专用数据目录：所有应用写入者必须遵守同一锁，其他进程不得绕锁修改 v2 目录或替换锁 inode。文件锁是协作式机制，不防有写权限的同 UID / root 非合作进程，不能据此宣称绝对防护。清理依赖安全 dirfd、no-follow 与文件锁原语；运行时能力缺失时 fail-closed 跳过，因此 7 / 14 日是支持环境下的回收目标，不是所有平台的保证。
 
+## 控制台请求趋势
+
+控制台「模型请求结果」和「平均请求耗时」读取 `task-stats` 历史记录的可选字段 `ai.provider_request_hours`。Provider 客户端按 Bot 本地时间的完成小时累计成功次数、失败次数和总耗时，沿用既有请求统计文件与每日汇总落盘；日/区间均耗使用总耗时除以相应样本数。计量以一次 Provider 客户端调用的最终结果为准，耗时包含内部重试，不等于单次 HTTP 尝试或首字延迟。数据不含请求内容，不从旧日汇总或 Token 账本推算缺失小时。
+
+请求级 Token 账本额外记录发起请求的 `group_id`（主聊天来自 `telemetry_context`，私聊为 `0`，无法归属的后台任务可省略）：日汇总和 `task-stats` 的 `ai.tokens` 提供 `by_group` 分群总量与 `by_group_task` 分群×任务分桶，`usage-ledger/export` CSV 末尾追加「群号」列；旧记录缺少该字段时只保留原有总账与任务/模型/Provider 分桶。
+
 ## 表达数据粒度
 
 | 数据 | 存储 | 粒度 | 影响 |
@@ -89,6 +97,8 @@ Bot 进程启动后约 5 分钟开始的同一 6 小时清理任务，只扫描�
 ## Prompt 组装
 
 at-chat 系统提示词 `pallas/product/persona/at_chat_system_prompt.txt` 只承载背景 / 输出边界 / 群聊边界等不变原则，不再内嵌具体对话示范；接话的差异化由语义风格按 **bot × 群** 注入（见上表「群表达指导」「真人接话参考」）。`ChatPromptAssembler`（`pallas/product/llm/assembler/chat_prompt.py`）按变化频率从低到高依次组装：persona 核心 → 群表达指导 / 真人接话参考（随 profile 有数据才注入）→ 近期上下文（检索块 → 群时间线）→ reply_shape（回复形状与输出契约）→ turn policy → 当前时间 → 工具上下文，使支持前缀缓存的 Provider 可命中更长的稳定前缀。
+
+控制台的群内人设按 Bot 与群独立覆盖核心 `persona` 段。恢复继承只删除该范围的覆写，下一次组装重新采用默认核心人设；不同于停用本段，也不修改身份、回复形状或其他群的设置。
 
 ## 任务路由与模型选择
 
@@ -118,7 +128,7 @@ provider.task_models[task] / default_model → 该提供方下的具体模型
 | --- | --- |
 | Repeater 候选与投递 | `packages/repeater/responder.py`、`packages/repeater/handlers/message.py` |
 | LLM 群级表达指导 | `pallas/product/llm/repeater_semantic_style.py`（注入消费）；`pallas/product/llm/group_insight_processor.py`（从 message 表重建成对样本，批量标注落盘） |
-| 表达库存取 / 学习 | `pallas/product/persona/expression_*.py` |
+| 群语义风格存取 / 学习 | `pallas/product/llm/repeater_semantic_style.py`、`pallas/product/llm/group_insight_processor.py` |
 | 进程内投递 | `pallas/product/llm/delivery.py`（`deliver_llm_chat_result`）；`kernel_runner.py` 调用 delivery |
 | 媒体 / HTTP callback 壳 | `pallas/core/platform/ai_callback/runner.py`（薄壳，复用 delivery） |
 | 配置键 | `pallas/product/llm/config.py`；WebUI 段见 `env_sections.py`（侧栏 **AI 配置**） |
@@ -145,7 +155,7 @@ provider.task_models[task] / default_model → 该提供方下的具体模型
 - `@`、follow-up 与工具回合独立走 `llm_chat`。
 - Repeater 学到的群级表达可以只读注入 `llm_chat`；其中有界 `direct_candidate` 仅替代本次 `llm_chat` Provider 补全，不反向控制 Repeater 候选与投递。
 - 在线链路不再存在 Repeater 的 select、polish 或 fallback LLM 任务。
-- 表达库当前是**单群**；跨群另开任务，不要默认同库检索。
+- 群语义风格当前是**单群**；跨群另开任务，不要默认同库检索。
 
 ## 后续阅读
 
