@@ -7,14 +7,14 @@
 - PostgreSQL
 
 ::: tip 还没装好？
-- **Linux**：[一键装齐依赖](/noobook/advance/linux/package#七萌新一键装齐-bot-全套依赖)
+- **Linux**：[安装系统依赖](/noobook/advance/linux/package)
 - **Windows**：[装 Python](/noobook/advance/windows/python) · [装 PostgreSQL](/noobook/advance/windows/postgresql) · [装 Git](/noobook/advance/git)
 - **Python 包管理**：[venv / pip / uv 教程](/noobook/advance/python-env)
 :::
 
 ## 已经掌握的内容
 
-- [Shell 常用操作](/noobook/noob/u2know#shell操作界面-cmd)
+- [Shell 常用操作](/noobook/noob/u2know#shell-与常用命令)
 - [环境变量](/noobook/noob/u2know#环境变量)
 - [对应系统的依赖安装与包管理](/noobook/advance/linux/package)
 - [Git 基本使用](/noobook/advance/git)
