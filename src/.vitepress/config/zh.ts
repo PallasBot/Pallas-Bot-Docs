@@ -276,15 +276,15 @@ function sidebarGuide(): DefaultTheme.SidebarItem[] {
           text: '从零开始',
           collapsed: true,
           items: [
-            { text: '哼唧？', link: 'noob/fornoob' },
-            { text: '你需要知道的', link: 'noob/u2know' },
-            { text: '一些工具', link: 'noob/tools' }
+            { text: '先确认要不要自己部署', link: 'noob/fornoob' },
+            { text: '部署前需要知道的概念', link: 'noob/u2know' },
+            { text: '补充学习资料', link: 'noob/tools' }
           ]
         },
-        { text: '会装软件了', link: 'advance/forplayer' },
-        { text: 'Python 环境 (uv)', link: 'advance/python-env' },
-        { text: 'Git 基础', link: 'advance/git' },
-        { text: '你过关了', link: 'welldone' }
+        { text: '选择系统', link: 'advance/forplayer' },
+        { text: 'Python 环境管理', link: 'advance/python-env' },
+        { text: 'Git 基本使用', link: 'advance/git' },
+        { text: '准备完成', link: 'welldone' }
       ]
     }
   ]
