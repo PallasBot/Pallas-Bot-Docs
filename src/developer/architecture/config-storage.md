@@ -66,6 +66,7 @@ pallas.toml  →  .env / .env.{ENVIRONMENT}  →  webui.json
 - 模型字段显式二选一：映射到 `field_to_env`（可读写），或列入 `skip_fields`（有意不暴露 / 只读派生）。不要静默漏掉。
 - 暴露字段需在 `field_labels.py` 有中文名，并在模型 `Field(description=field_help(...))` 有说明。
 - 覆盖约束由 `tests/plugins/test_webui_env_sections.py` 守护。
+- 通用配置 GET 的字段附带 `value_source`（`webui` / `legacy_env` / `pallas_toml` / `process_env` / `default`），按合并优先级取当前有效来源；模型字段 `json_schema_extra={"ui_impact": "..."}` 会作为 `impact` 返回。前端在字段帮助中展示来源与影响范围，AI 配置在修改未保存时列出待保存字段摘要。
 - `control_plane` / `corpus_federation` / `service_gateways` 等专用段有独立 payload / patch 实现，不套用该约束。
 
 LLM 的 session / memory 运维 API（`pallas/product/llm/ops_config.py`）以 `LlmWebuiConfig` 为准：DTO 字段与默认值须和模型一致，避免把完整 dump 交给通用段时出现未映射键。对应测试在 `tests/plugins/pb_webui/test_llm_ops_api.py`。
@@ -128,3 +129,7 @@ uv run python tools/migrate_env_to_pallas.py
 - [配置与 WebUI](/developer/plugin-development/config-and-webui)
 - [配置参考](/maintainer/reference/config)
 - [站点定制与升级](/maintainer/deploy/upgrade)
+
+## 方舟知识库资源准备
+
+启用知识库和自动同步后，控制台保存启用状态或语料范围变更时，`env_sections` 调度 `arknights_kb.prepare`。同一进程复用运行中的任务，依次补齐结构化资料、更新已启用的 PRTS 语料并检查检索索引。控制台可读取本地统计，写权限用户可手动准备或重试。启动和查询不触发 PRTS 下载。

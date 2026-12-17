@@ -10,6 +10,8 @@
 
 ## 两条出口
 
+普通 `llm_chat` 使用单轮预算且有多个候选服务时，若还可发起至少两次 HTTP 请求，首个候选的分阶段超时取配置值与 15 秒的较小值。备用候选沿用配置值，所有请求仍受单轮剩余时间限制。
+
 ```text
 群消息
  ├─ 统一 ingress 怒气门控 → 记录时间线；静默时停止后续副作用
@@ -101,6 +103,8 @@ at-chat 系统提示词 `pallas/product/persona/at_chat_system_prompt.txt` 只�
 控制台的群内人设按 Bot 与群独立覆盖核心 `persona` 段。恢复继承只删除该范围的覆写，下一次组装重新采用默认核心人设；不同于停用本段，也不修改身份、回复形状或其他群的设置。
 
 ## 任务路由与模型选择
+
+控制台打开已启用的提供方时，按已保存的连接读取模型目录。`provider_client.models` 仅提取响应中声明的输入能力，供界面展示，不发起推理、不自动改写路由。
 
 所有 LLM 任务经 `resolve_endpoint_candidates_for_task(task)`（`pallas/product/llm/providers_store.py`）取提供方候选：
 

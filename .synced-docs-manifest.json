@@ -29,6 +29,7 @@
   "src/developer/architecture/llm-context-injection.md",
   "src/developer/architecture/llm-output-guardrails.md",
   "src/developer/architecture/llm-output-path.md",
+  "src/developer/architecture/memory-system.md",
   "src/developer/architecture/message-runtime.md",
   "src/developer/architecture/multi-bot-collaboration.md",
   "src/developer/architecture/overview.md",

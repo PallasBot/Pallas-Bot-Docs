@@ -22,7 +22,32 @@ PostgreSQL work-job 的单条入队、批量入队与终态重入队共用 JSONB
 
 领取（`claim_many`）共用一条总预算（默认 4s，可用 `PALLAS_WORK_CLAIM_STATEMENT_TIMEOUT_MS` 调整）：查询前按剩余预算重设 `SET LOCAL statement_timeout`，异步总 deadline 同时覆盖查询、ORM flush 与 commit；预算耗尽后不再发后续查询或提交，慢查询按失败退避重试。
 
+## 插件后台群回复
+
+直达群命令可返回 `ctx.group_work("demo.echo", {"text": ctx.command_text})`。内核按 Bot、群、非零消息 ID 和任务类型生成去重键，业务数据需可用 JSON 表示。消费者仍通过 `pallas.work_handlers` 入口点提供映射，例如：
+
+```python
+from pallas.api.runtime import group_work_handler
+
+
+@group_work_handler
+async def echo(data):
+    return data["text"]
+
+
+def work_handlers():
+    return {"demo.echo": echo}
+```
+
+返回非空文本由原 Bot 回群，返回 `None` 静默完成。处理可能重试，外部写操作仍需业务幂等。多动作结果按同 Bot 同动作的出现顺序去重，重试时应保持顺序稳定。
+
+`data/pallas_work/run/status.json` 的 `by_kind` 记录本进程各类任务的在途数、成功、失败、取消次数，以及最近开始时的任务年龄（含重试等待）和最近结束的执行耗时，单位毫秒。成功指处理与结果提交成功，不含原任务 ACK 或消息送达。未被领取的任务不产生该统计。
+
 ## 运行与扩展
+
+`queue_by_kind` 从持久化队列按类型聚合等待数、租约数、死信数、最大尝试次数与最早等待任务的年龄，包含本机没有 handler 的任务。年龄从首次创建算起，包含退避，并非可立即执行的等待时间。`pallas status` 显示积压；心跳超过 30 秒则提示检查日志。队列统计查询超过 10 秒取消，下轮重试。心跳过期也可能是数据库变慢，不能据此直接重启进程。
+
+`sing.submit`、`sing.request_song`、`tts.submit` 启用超时时取全局预算和 90 秒的较小值；全局关闭超时仍生效。超时依赖协程响应取消。续租查询预算为租期的三分之一，失败时取消未完成的处理，按原租约条件重试或转死信。提交回复前若已发现续租停止，则丢弃结果。已发生的外部操作无法回滚。
 
 `uv run pallas`、`uv run pallas run unified` 会同时维护消息实例与一个 `work aux`；`uv run pallas status` 显示它的 pid 和日志。
 
@@ -46,7 +71,13 @@ CLI 与容器通过 `python -m pallas.core.platform.work_jobs.entrypoint` 启动
 
 ## Redis
 
-Redis 不参与默认 work aux 的可靠性：PostgreSQL / MongoDB outbox 是任务事实源。Redis 用于跨部署联邦、本机 Embedding，以及 Pallas-Bot-AI 的 Celery broker、结果和 GPU 锁；这些用途可共用一个 Redis，以键前缀或逻辑 DB 隔离。
+Redis 不参与默认 work aux 的可靠性：PostgreSQL / MongoDB outbox 是任务事实源。Redis 用于跨部署联邦以及 Pallas-Bot-AI 的 Celery broker、结果和 GPU 锁。
+
+本地语义检索使用独立的 embed 辅进程。启动器在选择 `local` 且已安装推理组件时启动它。进程预热模型后通过 `data/pallas_embed/run/endpoint.json` 发布回环端口、进程号、模型名和临时密钥。业务进程与辅进程相互验证后交换 JSON，模型不一致时拒绝请求。记忆、知识和反馈共用此通道，反馈仍保留进程内和磁盘缓存。
+
+控制台启动及保存检索提供方或模型时，`embedding_setup` 在后台按最新配置串行管理辅进程。缺少依赖时通过 `uv sync --inexact --no-dev --no-install-project --extra embedding-local` 安装项目声明的组件，保留额外插件。更换模型只重启 embed，切出本地模式会停止它。状态读取无安装副作用；重试使用受写权限保护的 `POST /common-config/llm/embedding-status/setup`，仅使用已保存的本地配置。
+
+统一运行时每两分钟检查一次本地模型就绪状态。开启记忆和语义检索时，每次最多为各群合计补写 16 条缺失或模型过期的向量。远程服务只允许手动发起批量回填。
 
 本机希望由项目创建 Redis 时执行：
 
