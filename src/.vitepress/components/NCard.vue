@@ -1,69 +1,67 @@
 <script setup lang="ts">
-import { useRouter } from 'vitepress'
+import { computed } from 'vue'
+import { withBase } from 'vitepress'
 
 const props = defineProps<{
-    title: string,
-    link?: string,
-    route?: string,
-    target?: string
+  title: string
+  link?: string
+  route?: string
+  target?: string
 }>()
 
-const router = useRouter()
-const defaultProps = {
-    target: '_self'
-}
-
-function navigate() {
-    if (props.route) {
-        // @ts-ignore
-        const base = import.meta.env.BASE_URL.replace(/\/$/, '')
-        const path = props.route.replace(/^\//, '')
-        const newUrl = base + '/' + path
-        router.go(newUrl)
-    } else if (props.link) {
-        window.open(props.link, props.target || defaultProps.target)
-    }
-}
+const href = computed(() => props.route
+  ? withBase('/' + props.route.replace(/^\/+/, ''))
+  : props.link)
+const target = computed(() => !props.route && href.value ? props.target : undefined)
 </script>
 
 <template>
-    <ClientOnly>
-        <div class="ncard" @click="navigate">
-            <div class="ncardBody">
-                <div class="card-title">{{ props.title }}</div>
-                <div class="card-text">
-                    <slot></slot>
-                </div>
-            </div>
-        </div>
-    </ClientOnly>
+  <component
+    :is="href ? 'a' : 'div'"
+    class="ncard"
+    :href="href"
+    :target="target"
+    :rel="target === '_blank' ? 'noopener noreferrer' : undefined"
+  >
+    <div class="card-title">{{ title }}</div>
+    <div class="card-text"><slot /></div>
+  </component>
 </template>
 
 <style scoped>
 .ncard {
-    border: 1px solid #ebedf0;
-    box-shadow: 2px 2px 8px 1px rgba(0, 0, 0, .15);
-    margin-bottom: 2em;
-    border-radius: 8px;
-    transition: all 200ms ease;
-    cursor: pointer;
+  display: block;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  margin-bottom: 1rem;
+  padding: 1.25rem;
+  color: var(--vp-c-text-1);
+  overflow-wrap: anywhere;
 }
 
-.ncard:hover {
-    border: 1px solid var(--vp-c-brand);
-    box-shadow: 2px 2px 1px 0 rgba(0, 0, 0, .1);
+a.ncard {
+  font-weight: inherit;
+  text-decoration: none;
 }
 
-.ncardBody {
-    padding: 1.8em;
+a.ncard:hover,
+a.ncard:focus-visible {
+  border-color: var(--vp-c-brand-1);
+}
+
+a.ncard:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+
+a.ncard .card-title {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 
 .card-title {
-    font-size: 1.5em;
-    margin-bottom: .8em;
-}
-
-.card-text {
-    font-size: 0.9em;
+  margin-bottom: 0.35rem;
+  font-size: 1.25rem;
+  font-weight: 650;
 }
 </style>

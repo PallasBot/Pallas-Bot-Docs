@@ -3,29 +3,21 @@
 无论你使用何种系统，必须保证系统内程序一直运行才能保证牛牛的存活。
 
 换句话来说，你需要一台能一直运行的电脑/云服务器(按理来说手机或者开发板也行，但是你要是会用这些为什么你会来这里?)
-## bot的工作流程是什么？
+## QQ 消息怎么到牛牛？
+
+协议端负责登录 QQ。把它的 OneBot V11 **反向 WebSocket** 指向同一个 Pallas-Bot 运行时的 `/onebot/v11/ws`；多个 QQ 账号可以接入同一个进程。控制台也由这个进程提供，不需要单独的 hub 或 worker。
 
 ```mermaid
-flowchart TB
-    Q[群友发 QQ 消息] --> N[协议端 NapCat 收到]
-    N -- WebSocket 推送 --> G{ingress_gate<br/>claim 抢占}
-    G -- 本 worker 抢到 --> W[worker 进程<br/>约 5 只牛/片]
-    G -- 被别片抢走 --> X[丢弃 避免重复响应]
-    W --> C[消息清洗<br/>去 CQ 码、@]
-    C --> M{匹配插件<br/>matcher}
-    M -- 未命中 --> Z[牛牛装死.gif]
-    M -- 命中 --> P[复读机/对决/抽卡/AI...]
-    P --> DB[(数据库<br/>复读机学习 + 语料)]
-    P -- AI / MAA 回调 --> HUB[hub 进程<br/>WebUI + 转发]
-    HUB -- 回调结果 --> P
-    P -- 回复内容 --> RE[协议端发回 QQ]
+flowchart LR
+    Q[QQ 群消息] --> P[OneBot V11 协议端]
+    P -->|反向 WebSocket| B[Pallas-Bot 运行时]
+    B --> M{命中插件?}
+    M -->|是| R[处理消息并经协议端回复]
+    M -->|否| S[不回复]
 ```
 
-简单扫一眼就懂啦~ 重点看中间那俩菱形「ingress_gate claim 抢占」和「匹配插件 matcher」：
+第一次部署，按[快速开始](/guide/quickstart)和[连接 QQ](/guide/connect-qq)操作。旧版 hub / worker 用户从[停服迁移说明](/maintainer/deploy/single-process#从旧分片部署迁移手动)进入；[旧地址](/maintainer/deploy/sharded)仍保留。
 
-- **claim 抢占**：你只跑一只牛（单 worker）时，这个菱形永远走左边「本 worker 抢到」分支，右边的「丢弃」分支只在 **多 worker / 多牛分片** 时才会出现。萌新前期可以先无视它~
-- **匹配插件 matcher**：bot 内部其实是一大堆插件（复读机、对决、抽卡、AI 画画……），matcher 就像个总指挥，看看你这条消息喊的是哪个插件的口令，喊中了才进处理；没喊中任何口令就直接 `牛牛装死.gif` 啦。
-- **hub 进程**：别被它吓到，hub 其实就是个「管事房」——平时只管 WebUI、协议端账号、AI/MAA 回调转发，并不直接接牛牛的反向 WebSocket（真正的「接话」在 worker 那边）。想深入了解可以戳 [多进程分片](/maintainer/deploy/sharded)。
 ## 路径
 想象一下，你的电脑是一个超级巨大的“寻宝仓库”，里面有一排排的抽屉（文件夹），抽屉里套着小抽屉，最深处藏着各种宝贝（文件）。<br>
 “路径”，就是你给快递小哥写的“寻宝路线图”！<br>
