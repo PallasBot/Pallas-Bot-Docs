@@ -79,7 +79,8 @@ const backgroundColor = computed(() => props.color ?? resolved.value.color)
   position: relative;
   margin-left: 4.2rem;
   width: fit-content;
-  max-width: min(100%, 36rem);
+  max-width: min(calc(100% - 4.2rem), 36rem);
+  overflow-wrap: anywhere;
   border-radius: 0.5rem;
   padding: 0.5rem 0.7rem;
   background-color: var(--vp-c-bg);
