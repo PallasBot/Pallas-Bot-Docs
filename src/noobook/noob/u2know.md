@@ -23,7 +23,7 @@ flowchart TD
 第一次养牛牛，先看[快速开始](/guide/quickstart)。已经能打开控制台的话，接下来就可以[连接 QQ](/guide/connect-qq) 了。
 
 ::: details 旧版用过 hub 和 worker？
-升级前先按[迁移说明](/maintainer/deploy/single-process#从旧分片部署迁移手动)停服并备份。现在只需要启动一个 Pallas-Bot 进程。
+升级前先按[迁移说明](/maintainer/deploy/single-process#从旧分片部署迁移-手动)停服并备份。现在只需要启动一个 Pallas-Bot 进程。
 :::
 
 ## 路径

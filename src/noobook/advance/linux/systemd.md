@@ -33,7 +33,7 @@ sudo systemctl daemon-reload
 sudo systemctl restart pallas-bot
 ```
 
-具体的 Pallas-Bot systemd 服务文件示例见[标准生产部署](/maintainer/deploy/deployment#使用-systemd-守护-linux)。
+具体的 Pallas-Bot systemd 服务文件示例见[标准生产部署](/maintainer/deploy/deployment#systemd-linux)。
 
 ## 查看服务日志
 
