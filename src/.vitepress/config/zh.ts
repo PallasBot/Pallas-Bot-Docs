@@ -178,7 +178,6 @@ function sidebarGuide(): DefaultTheme.SidebarItem[] {
         { text: '安装验收 Checklist', link: '/maintainer/install/ga-install-checklist' },
         { text: 'AI Runtime', link: '/maintainer/install/ai-runtime' },
         { text: '单进程部署', link: '/maintainer/deploy/single-process' },
-        { text: '单进程部署', link: '/maintainer/deploy/single-process' },
         { text: '升级', link: '/maintainer/deploy/upgrade' },
         { text: 'Web 控制台', link: '/maintainer/operate/webui' },
         { text: '命令权限', link: '/maintainer/operate/command-permissions' },

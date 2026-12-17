@@ -3,20 +3,25 @@
 无论你使用何种系统，必须保证系统内程序一直运行才能保证牛牛的存活。
 
 换句话来说，你需要一台能一直运行的电脑/云服务器(按理来说手机或者开发板也行，但是你要是会用这些为什么你会来这里?)
-## QQ 消息怎么到牛牛？
+## 牛牛是怎么收到群消息的？
 
-协议端负责登录 QQ。把它的 OneBot V11 **反向 WebSocket** 指向同一个 Pallas-Bot 运行时的 `/onebot/v11/ws`；多个 QQ 账号可以接入同一个进程。控制台也由这个进程提供，不需要单独的 hub 或 worker。
+牛牛要靠「协议端」登录 QQ。群友发了消息，协议端就把消息交给牛牛。牛牛想接话了，也会请它把回复发回群里。
+
+想多养几只牛牛？一套 Pallas-Bot 就能接入多个 QQ 账号，在同一个网页控制台里就能管理。
 
 ```mermaid
-flowchart LR
-    Q[QQ 群消息] --> P[OneBot V11 协议端]
-    P -->|反向 WebSocket| B[Pallas-Bot 运行时]
-    B --> M{命中插件?}
-    M -->|是| R[处理消息并经协议端回复]
-    M -->|否| S[不回复]
+flowchart TD
+    Q[群友发消息] --> P[协议端转给牛牛]
+    P --> B{牛牛要回吗？}
+    B -->|回| R[通过协议端发回群里]
+    B -->|不回| S[继续潜水]
 ```
 
-第一次部署，按[快速开始](/guide/quickstart)和[连接 QQ](/guide/connect-qq)操作。旧版 hub / worker 用户从[停服迁移说明](/maintainer/deploy/single-process#从旧分片部署迁移手动)进入；[旧地址](/maintainer/deploy/sharded)仍保留。
+第一次养牛牛，先看[快速开始](/guide/quickstart)。已经能打开控制台了？接下来就可以[连接 QQ](/guide/connect-qq) 了。
+
+::: details 旧版用过 hub 和 worker？
+升级前先按[迁移说明](/maintainer/deploy/single-process#从旧分片部署迁移手动)停服并备份。现在只需要启动一个 Pallas-Bot 进程。
+:::
 
 ## 路径
 想象一下，你的电脑是一个超级巨大的“寻宝仓库”，里面有一排排的抽屉（文件夹），抽屉里套着小抽屉，最深处藏着各种宝贝（文件）。<br>
@@ -27,7 +32,7 @@ flowchart LR
 ### 指路的时候，通常有两种指法：
 绝对路径（全宇宙唯一地址）：如:/config/pallas.example.toml<br>
 就像写快递地址一样，从国家、省、市、区一路写下去，不管你现在站在哪儿，按这个地址绝对能找到。如：/宇宙/地球/中国/你家/卧室/床底/袜子<br>
-相对路径（只看眼前的路标）：如:/opt/Pallas-Bot/config/pallas.example.toml<br>
+相对路径（只看眼前的路标）：在 Pallas-Bot 目录下，写 `config/pallas.example.toml` 就行。<br>
 就像你已经在卧室了，直接说“去床底找袜子”就行，不用再把“宇宙/地球”报一遍，主打一个偷懒。<br>
 
 ### 注意，同样是路径，Windows 和 Linux 两个性格完全不同，画风差距极大：
