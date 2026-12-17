@@ -1,11 +1,10 @@
-# WOW！是新朋友！
-如果你有一定的电脑基础，那么你对cmd终端终端，系统路径，ip端口等概念有一定了解
-什么一个都不知道？[那很可爱了，请移步](/noobook/noob/fornoob)
+# 有一点电脑基础，从这里开始
+
+先确认几件事：会用命令行终端，知道系统路径、IP 和端口大概是怎么回事。如果这些还没接触过，先看[零基础引导](/noobook/noob/fornoob)。
+
 ## 选择系统
-您是否有接触过linux系统，或者说是否有意愿使用linux系统？
 
-[作为服务器](/noobook/noob/u2know#作为服务器运行)使用linux(最好是无头linux)系统可以获得更好的部署体验和性能释放
+作为服务器运行牛牛，推荐使用 Linux（最好是没有图形界面的服务器系统），部署更省心，占用也更低。
 
-[坚持使用windows](/noobook/advance/windows/)
-
-[开始使用linux](/noobook/advance/linux/install)-so,nvidia......
+- [继续用 Windows](/noobook/advance/windows/)
+- [开始使用 Linux](/noobook/advance/linux/install)
