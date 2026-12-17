@@ -147,7 +147,7 @@ flowchart TD
 
 ### 怎么开真实 Embedding
 
-控制台：**AI 配置 → 接话 → 记忆**。
+控制台：**AI 配置 → 记忆与向量**。
 
 1. **群记忆检索**保持开；检索模式建议 `hybrid`（或 `embedding`）。
 2. 在「检索方式」选「本地语义检索」并保存。默认使用 BGE 中文小模型。
@@ -203,7 +203,7 @@ LLM_EMBEDDING_PROVIDER=local
 
 群里「搜一下…」却说搜不了，或日志出现 `web_search_unconfigured`：
 
-1. **AI 配置 → 接话 → 策略 → 联网搜索**：是否已填 `KEENABLE_API_KEY`、`DEEPSEEK_SEARCH_API_KEY`，或 `WEB_SEARCH_API_URL` 与 `TAVILY_API_KEY` 两项都已填
+1. **AI 配置 → 工具与联网 → 联网搜索**：是否已填 `KEENABLE_API_KEY`、`DEEPSEEK_SEARCH_API_KEY`，或 `WEB_SEARCH_API_URL` 与 `TAVILY_API_KEY` 两项都已填
 2. 用后备接口时地址是否为完整 URL（Tavily 为 `https://api.tavily.com/search`，须含 `/search`）  
 3. 搜索词会发送到配置的第三方服务，请勿提交个人或敏感内容；使用 Keenable 前请阅读其[数据隐私说明](https://docs.keenable.ai/data-privacy)
 4. 同页 **允许调用工具**（`LLM_TOOLS_ENABLED`）是否开启
