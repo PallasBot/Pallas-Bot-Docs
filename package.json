@@ -10,6 +10,7 @@
     "dev": "pnpm run docs:dev",
     "docs:dev": "vitepress dev src",
     "docs:build": "vitepress build src",
+    "docs:check-links": "node scripts/check-links.mjs",
     "docs:preview": "vitepress preview src"
   },
   "dependencies": {
