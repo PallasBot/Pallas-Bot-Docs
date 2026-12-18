@@ -7,7 +7,7 @@ titleTemplate: 群聊学习型机器人 · 文档
 hero:
   name: Pallas-Bot
   text: 群友怎么说，牛牛就怎么学
-  tagline: 一只靠群友带大的 QQ 机器人，好的坏的都学。
+  tagline: 一只靠群友带大的 QQ 机器人。群风决定牛品，群友决定牛生。
   image:
     src: /assets/brand-avatar.png
     alt: Pallas-Bot 头像
