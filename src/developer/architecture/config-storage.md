@@ -110,7 +110,7 @@ uv run python -c "from pallas.core.foundation.config.webui_export_toml import ex
 | `pallas-bot/config/pallas.toml` | `/app/config/pallas.toml` |
 | `pallas-bot/data/` | `/app/data/`（含 `pallas_config/webui.json`） |
 
-内置 PostgreSQL 时 Compose 插值另需 `config/compose.env`（见 `config/compose.env.example`），与 `[bootstrap.postgres]` 保持一致。
+根目录 Compose 通过 `config/compose.env` 的 `PG_*` 同时配置 PostgreSQL 容器，并注入 Bot 与 work 进程（`compose.env.example` 的 `PG_PASSWORD` 必填）。`pallas.toml` 可省略 `[bootstrap.postgres]`，直接使用注入值；如果保留了该段，应与 `compose.env` 保持一致。
 
 ## 迁移
 
@@ -135,3 +135,38 @@ uv run python tools/migrate_env_to_pallas.py
 ## 方舟知识库资源准备
 
 启用知识库和自动同步后，控制台保存启用状态或语料范围变更时，`env_sections` 调度 `arknights_kb.prepare`。同一进程复用运行中的任务，依次补齐结构化资料、更新已启用的 PRTS 语料并检查检索索引。控制台可读取本地统计，写权限用户可手动准备或重试。启动和查询不触发 PRTS 下载。
+
+## 媒体运行日志
+
+`ai_extension.json` 的 `celery_fast_log_file` 指定 Bot 可读的快速队列日志，独立于旧 `celery_log_file`。默认探测受管或同级 AI 的 `logs/celery-fast.log` 以及共享挂载 `/ai-logs/fast/app.log`。历史和实时读取共用路径白名单与部署探测；显式合法路径优先，路径留空时按当前本机 Runtime 或官方 Docker 共享卷探测。远端部署不自动读取无关本机历史日志；本机缺少文件时通过 AI 鉴权接口按 `kind=celery-fast` 读取。旧客户端不提交快速队列日志字段时保留已保存值。
+
+## 日志报错归档
+
+运行日志的 ERROR/CRITICAL 行写入 `data/pb_webui/log_errors.jsonl`，媒体任务终态失败（failed/interrupted/timeout）及 AI 任务、后台工具失败写入 `data/pb_webui/task_errors.jsonl`（`pallas/core/foundation/logging/task_errors.py`，任务 ID 可在「日志报错」搜索直达）。两个文件均按上限截断并跨重启回读；「日志报错」接口合并进程内缓冲与持久化记录，`/log-errors/cleanup` 同时清理两份归档和进程内缓冲。任务失败不阻断业务本身，归档写入失败静默降级。「日志报错」已登记为数据库生命周期数据集 `log_error_archives`（默认开启，保留 30 天、上限 64 MiB），由每日 04:45 维护任务按策略按条清理，并清零控制台读缓存/内存缓冲；旧的每日 04:00 全量清理只保留 Matcher 与分片日志归档。生命周期预估与清理共用同一归档读写锁，文件追加和清理互斥。
+
+## 媒体专用 Redis 生命周期与安装预检
+
+AI 的专用本机 Redis 仅面向经确认的受管 AI 源码目录。`pallas.console.cli.media_redis_runtime` 将实例归属、配置和 AOF 数据保存在该目录的 `.pallas-media-redis/` 内（受当前安装用户权限约束），与 Bot 全局 `REDIS_URL` 和安装任务快照隔离。连接值及凭据不进入 WebUI 公共契约；安装计划只公开来源、稳定原因码及已验证包版本。显式外部 Redis 优先；不凭回环端口接管、不清库、不使用内存派发兜底。安装预检、托管启动和就绪复检共用媒体来源判定：读取 AI 自己的 `.env` 中的 `REDIS_URL`、显式媒体覆盖 `PALLAS_REDIS_URL` 和专用实例记录。AI 文件与媒体覆盖不同才是显式冲突；仅有 Bot 通用 `REDIS_URL` 不复用、不探测、不创建实例，AI 和 Bot 可以使用同一服务的不同数据库。现有专用实例须验证进程身份、配置及持久化。Debian 13 amd64（64 位、非 root、所需系统共享库可用）是当前唯一允许确认创建本机专用实例的组合；其它平台只连接显式外部 Redis。控制台先确认安装/凭据计划，CLI 使用 `pallas ai setup --managed-redis`；`--check-only` 不写配置、不下载、不启动。专用连接仅通过 AI 子进程环境和既有受限 AI .env 配置恢复事务传递，不修改 Bot 全局 Redis。正常启停使用同一私有协调锁；无计划不能新建实例，先停止 AI API 接单、等待账本/队列/GPU 锁排空、正常终止 Worker 后才验证无客户端并停止 Redis。未知归属、排空超时、进程或配置漂移时保留现场，不强杀、不清库。
+
+
+WebUI 的「安装与运行 → 任务队列 · Redis」展示来源、脱敏端点和分别验证的连接、消费状态。仅可信本机 AI 源码目录可配置外部 Redis；环境覆盖、专用实例和远程/容器部署仍由各自的部署端维护。目录须属于当前进程用户且非符号链接；POSIX 下若目录授予同组或其他用户写权限，则须至少有一个所属父目录阻止组或其他用户穿越（例如用户主目录 `0700`），否则视为 `redis_target_untrusted` 只读；也可用 `chmod go-w <Pallas-Bot-AI>` 收紧目录权限。Windows 不检查权限位。新连接只允许 `redis://` / `rediss://`、本机回环 IP（`localhost` 的控制台探测固定使用 `127.0.0.1`），以及部署进程通过 `PALLAS_MEDIA_REDIS_ALLOWED_IPS` 明确列出的逗号分隔 IP；不接受自定义查询参数或套接字路径。生产环境使用远端 IP 时应配置访问控制与 TLS。
+
+测试候选只验证连通性，不改配置、不提交任务。保存需写权限、确认和有效修订；与托管启停、安装及恢复串行，并检查媒体服务和旧库队列。在安全复核后只原子更新 AI `.env` 的 `REDIS_URL`；不启停、不清理旧库、不迁移任务。保存后重新读取设置，启动后用显式复检确认消费者。这个设置不改变独立启动的 AI 自身的环境优先级。
+
+### Debian 平台包信任与维护
+
+发行定稿时从 Debian 官方 trixie 主归档、trixie-security 安全归档核对 `InRelease → Packages.xz → .deb → 选定普通文件`。2026-12-18 使用 Debian 系统 archive keyring 与 `sqv --cleartext` 实际核验：
+- 主归档 Release 日期 2026-11-21；签名主钥 `04B54C3CDCA79751B16BC6B5225629DF75B188BD`（自动归档）和 `41587F7DB8C774BCCF131416762F67A0B2C39DE4`（stable）。索引 SHA256 `be3d7d96a040eda0505c1808cccc67f183bbc05dff0842c50f88e6c396557412`。
+- 安全归档 Release 日期 2026-12-17；签名主钥 `5E04A1E3223A19A20706E20F9904613D4CCE68C6`，有效期至 2026-12-24。索引 SHA256 `8239a8f862b79cc034eeae947d39b69c2de51f44492df5b976b98e4979cde439`。两归档的 Redis 包 SHA 一致。
+- Redis 版本 `8.0.2-3+deb13u3`（Debian epoch 5），包 `redis-tools_8.0.2-3+deb13u3_amd64.deb` SHA256 `ca91969383b5e9ea7f278dde513e2bc444914961e19e7d94cda7745a95f6686a`。经认证的 redis-server 同版包 SHA256 `16b5435d05745503f29c8b4ced5bdce3e800ae5370d5f70e6519664d7515cb0f`，其 `redis-server` 链接至 redis-tools 的 `usr/bin/redis-check-rdb`，该 ELF SHA256 `b747f74364ce61350ce4d2cd0e38ca2eacbfa7fe6f3a2560483ab6403a2e8573`。仅此 ELF 以私有 Redis server 名运行，不执行包脚本。
+- 私有依赖 `liblzf1_3.6-4+b3_amd64.deb` SHA256 `1f7677f1098f9f643806d64a2ed54d14bcd5954e71b63c2aa1e9bb7bcd84d783`，其中 `liblzf.so.1.5` SHA256 `d8289e285ff229271f7b402d71b4cf8021711775d98112abfdce25ae1e3a57a2`，仅在本进程私有、固定 SHA 路径加载。
+- Debian redis-tools 版权许可允许 AGPLv3（另有 RSALv2/SSPLv1 选择），本方案使用 Debian 分发的 AGPLv3 选项；私有 liblzf 采用 BSD 许可。包不打入 Bot 发行物、不执行系统包安装/maintainer scripts，原始来源及许可证见 [Debian redis-tools](https://packages.debian.org/trixie/redis-tools)、[liblzf1](https://packages.debian.org/trixie/liblzf1)，对应源码 [redis](https://sources.debian.org/src/redis/) 与 [liblzf](https://sources.debian.org/src/liblzf/)。
+- 固定清单 `media_redis_package.py` 来自上述已认证索引；运行时只从固定官方 HTTPS URL（禁止重定向）下载长度/SHA 匹配的包，解包后再校验选定 ELF；不信任客户端自填路径、URL、摘要或任意系统 redis-server。工具/包/校验失败就不启动。发行维护者需持续跟踪 Debian 安全更新，更新 pin 前重复验签、核对许可与实际隔离用例；不自动升级 Redis 版本，不降级、不替换既有实例的二进制。升级前必须停止 AI 接单、排空、离线备份并保留原私有 AOF/配置，另行演练恢复；回退安装器不删除实例数据目录。
+
+### 媒体安装配置恢复
+
+本机托管媒体凭据对齐在原有配置锁内先写独立受限恢复事务，记录文件写入前后
+修订、实际目标与服务进程身份；普通安装快照不包含恢复材料。对齐后的文件
+只在仍匹配本次写入内容时回滚，未结束的独立对齐复用原事务，不自动轮换凭据。
+恢复材料不在项目根内的控制台文件管理范围，处理完毕后清除。安装步骤先记录
+意图再执行副作用，不依据进度百分比推断已完成操作。

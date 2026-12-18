@@ -61,6 +61,9 @@ Pallas-Bot 的普通 LLM 聊天在 Bot 进程内完成。本文说明维护者�
 
 需要人工确认的工具（`approval_required`，如 `task.create`、`task.cancel`、`person.profile.correct`、MCP 副作用工具）在完整参数首次触发时只记录待确认草稿并返回 `approval_required`，不执行 handler；下一轮当前用户明确确认（如「确认」「好的」）后，系统只在工具名与参数完全一致时授予本次执行权限，执行成功后清理草稿。参数被改写或用户取消时不会沿用旧授权；其他群友不能确认或取消。`task.wait`/`task.schedule` 的显式原始消息授权仍然直接放行，不走二次确认。
 
+控制台 MCP 连接探测为管理员显式操作，通过保存的唯一服务器 ID 读取配置，使用独立连接完成协议初始化和有界 `tools/list`；不注册工具、不执行 `tools/call`，也不复用常驻会话。HTTP 遵守已有允许列表并拒绝跳转；stdio 仅在用户显式确认启动已保存命令且支持独立进程组清理的 POSIX 平台开放。探测返回受控状态、工具名称与过滤提示，禁止回显上游异常或响应。禁用服务器的手动探测不会启用该服务器或授予工具调用权限。
+
+
 超过 4000 字符的工具结果或带图片引用的结果会在进程内保存（按会话主体隔离、1 小时过期、每主体最多 20 条，并受全局条数和字节限额约束），上下文只注入结果编号、预览和关联图片编号；原用户可调用 `tools.read_result` 按 result_id/keyword 或分段回查保留的原文，超限截断会明确标记；图片通过 `tools.send_result_image` 按结果关联的 image_id 发送，每个结果图片在成功投递后不会重复发送，无法投递时返回明确失败提示。压缩和回查不伪造未展示内容。同一批多个工具各自记录成功或失败结果，单个失败不会吞掉其他成功结果；只读工具遇到超时/限流等可恢复错误至多重试一次并记录 `tool_retry_count`，副作用工具不自动重试，仍受重复调用与查询预算约束。
 
 长结果预览按本轮问题在本地匹配字段值和句段，优先摘取相关原文，最多 1200 字符，不额外请求模型。预览可能省略上下文，核对细节时应按结果编号回查。预览的长度限制不改变原文存储上限或图片投递状态。
@@ -167,6 +170,22 @@ Agent 主动跟进出口 `emit_group_proactive` 按群独立计数，`LLM_AGENT_
 
 群聊主动跟进任务名为 `followup`，只能通过 `task.followup` 且经当前用户明确确认后创建：仅限有群的会话，首次跟进在未来七天内；可选 `repeat_sec`（1 小时至 7 天）在原任务有效期内重复，每次发送成功才消耗一次当日额度。跟进由调度器生成自然询问并使用群回投发送，发送前再次检查并发和当日额度。用户可在任务页或通过 `task.cancel` 暂停、继续或取消；重复任务的每次成功发送不累计产物，失败或额度用尽后停止执行。该机制不验证外部条件是否满足，也不会绕过工具授权或群黑名单。
 
+## 媒体任务观测
+
+唱歌、牛牛说（TTS）、点歌、播放与画画异步任务由 Bot 侧账本统一记录，供控制台「AI 观测 → 任务 → 媒体任务」查询。任务在 `TaskManager.add_task` 成功后登记，回调领取后记录收到结果，投递结果、取消和超时更新终态；回调失败记为 `failed`（`task_failed`），媒体文件明确投递失败记为 `failed`（`delivery_failed`）；已领取但无明确发送结果记为 `interrupted`（`delivery_unknown`），无第二次自动发送。工作辅进程提交的任务通过内部 AI 任务登记接口落到 Bot 主进程后入账，不在辅进程重复写入。
+
+直接网关画画由 Bot 主进程插件在实际执行边界调用 `pallas.api.platform.begin_local_draw_observation` 与 `finish_local_draw_observation`，只写观测账本，不登记 TaskManager、Redis 或 AI Runtime 回调。已有回调画画仍走原路径。仅明确发送成功记作 `succeeded`；插件确认的总超时与本地画画专用截止清理均记为 `timeout`，前者使用实际结束时间；单次网关请求超时仍可按原策略重试，普通失败仍记为 `failed`。插件明确报告取消时记为 `cancelled`，进程退出等未收到结束通知的情况由本地截止时间收尾。终态不接受重复结束或迟到成功，历史 `failed/timeout` 记录不迁移；不推算回调、排队或投递耗时，也不将本地超时视为回调绑定过期。写入失败不影响画画业务；如果开始记录失败，结束时能按原始身份补建，但不保证存储故障期间存在记录。工作辅进程不支持该本地观测接口。
+
+账本位于 `data/pb_webui/pallas_llm/media_tasks.json`，读写使用跨进程文件锁与原子替换；终态记录默认保留 7 天、最多 500 条，活动任务超 1 小时无更新按超时处理，可用 `PALLAS_MEDIA_TASK_RETENTION_SEC`、`PALLAS_MEDIA_TASK_MAX_RECORDS`、`PALLAS_MEDIA_TASK_TIMEOUT_SEC` 覆盖。记录只保存白名单参数（歌曲 ID、音色、片段、音调、字数、结果大小等）与阶段事件，不保存 TTS 正文、Prompt 原文、鉴权信息或音频二进制。
+
+媒体服务内部阶段由 `Pallas-Bot-AI` 的 `app/media/execution.py` 统一跟踪（按 `request_id` 关联，阶段含排队、下载、切片、人声分离、音色转换、混音、拼接、语音合成、选歌 / 读歌、缓存命中），经 `POST /pallas/api/internal/media-tasks/{request_id}/progress` 带 AI Bearer 推送；Bot 账本追加 `event=stage` 的 `detail`（阶段 ID）与 `status`（`started` / `completed` / `failed`）。该入口受 `AiBoundaryGuard` 鉴权与 JSON 字节上限约束；任务已终态或不存在时忽略进度，不覆盖取消与终态结果。AI 侧自身也保留任务记录与阶段列表，供本机 `/v1/media/tasks/{task_id}` 查询（支持按 `task_id` 或 `request_id` 查询）。
+
+领取后的独立观测期限默认 300 秒；至少覆盖配置的 OneBot API 超时（默认 30 秒）和 120 秒处理宽限，`PALLAS_MEDIA_TASK_DELIVERY_TIMEOUT_SEC` 可调整。实际媒体发送不参与普通发送队列的自动重试，但保留限流、优先级及队列等待。发送起点在 adapter 调用之前记录，明确返回时才记录结束；网络错误和取消不会虚构投递耗时。跨进程文件锁内，同一领取标识可以纠正扫描产生的观测中断；既有明确终态、重复回调和晚到进度不能再次授权发送。
+
+远端核对必须有匹配实际提交服务的只读指纹、有效配置和证据。扫描每轮轮转实际尝试的候选，失效和失败同样推进，最多 16 条、20 秒；软超时保留 300 秒补查窗口。即使关闭远端核对，定期处理本地截止仍执行。远端 timeout/failed/cancelled 不触碰登记权限；可信后续回调仍由原登记与一次性领取决策。
+
+控制台接口为 `GET /pallas/api/llm/media-tasks` 与 `GET /pallas/api/llm/media-tasks/{request_id}`，按 Bot、群、能力和状态筛选并返回状态计数；读接口沿用控制台鉴权。实现见 `pallas/core/platform/ai_callback/media_task_ledger.py` 与 `packages/pb_webui/media_tasks_api.py`，HTTP 契约见 [媒体任务 API](/common/webui/api/12-media-tasks)。
+
 ## 修改后的验证
 
 | 改动 | 优先验证 |
@@ -177,5 +196,16 @@ Agent 主动跟进出口 `emit_group_proactive` 按群独立计数，`LLM_AGENT_
 | 检索或 embedding | `tests/features/test_embedding_client.py`、`test_vector_retrieve_backend.py` |
 | 投递、会话或接话 | `tests/features/test_llm_client.py`、`test_conversation_kernel.py`、`tests/plugins/repeater/` |
 | 任务存储与到期提醒 | `tests/product/llm/test_agent_platform_foundations.py`、`test_session_wake.py`、`test_tools_startup.py` |
+| 媒体任务观测 | `tests/platform/test_media_task_ledger.py` |
 
 完成局部验证后，执行仓库约定的 Ruff 检查。完整的入口与投递接线见 [LLM 输出路径](llm-output-path.md)。
+
+媒体任务观测文件读写经工作线程执行，不阻塞 Bot 消息和回调事件循环。执行阶段采用有界白名单，收到回调后忽略迟到进度；真实回调可纠正观测超时。无真实执行阶段时不推算排队或运行耗时。
+
+
+### 媒体安装预检
+
+控制台安装计划由 `media_install_preflight` 统一提供版本、设备、资源和本机归属
+只读证据；`media_readiness` 共用检查模型和本机监听归属判断。预览仅保存短期内部
+选项和修订摘要，执行入口在安装互斥范围内完整复查，任何已知阻断不创建 job。
+安装确认不等于能力就绪，未知空间/模型证据保留为空，未授权外部实例不由 Bot 控制。

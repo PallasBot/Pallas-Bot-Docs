@@ -48,6 +48,27 @@ unzip -d data/pb_webui dist.zip
 
 自动更新默认从 **`PallasBot/Pallas-Bot-WebUI`** Release 下载 `dist.zip`（配置项 `pallas_webui_dist_zip_repo`）。如需固定兼容版本或使用自建源，可覆盖该配置。
 
+### 使用 dev 构建（手动）
+
+`Pallas-Bot-WebUI` 推送到 `dev` 时，CI 会上传名为 `webui-dev` 的 Actions artifact（内容为 `dist/`，含 `console-version.json` 与 `release-manifest.json`）。自动更新只读取正式 Release，不会安装该构建；Bot 在 `dev` 分支时默认仍使用最新兼容的正式 WebUI。
+
+需要验证前端 `dev` 改动时，可在仓库根目录手动下载并覆盖：
+
+```bash
+# 取最近一次 dev 分支的 CI run id
+gh run list --repo PallasBot/Pallas-Bot-WebUI --workflow ci.yml --branch dev --limit 1
+
+# 下载 artifact（需要已登录 GitHub CLI）
+gh run download <run-id> --repo PallasBot/Pallas-Bot-WebUI --name webui-dev --dir /tmp/webui-dev
+
+# 备份当前产物后覆盖
+cp -a data/pb_webui/public-react "data/pb_webui/public-react.backup-$(date +%Y%m%d-%H%M%S)"
+mkdir -p data/pb_webui/public-react
+cp -a /tmp/webui-dev/. data/pb_webui/public-react/
+```
+
+刷新浏览器（必要时强制刷新）生效。开发构建不保证与任意 Bot 提交兼容，建议配合最新 `dev` Bot；artifact 有保留期限，过期后需等待新的 `dev` 推送。出现接口不匹配、白屏或布局异常时，恢复备份目录，或执行 `uv run pallas update webui` 重新安装当前 Bot 兼容的正式版。
+
 ## OpenAPI 契约
 
 控制台后端可在线提供：
@@ -145,6 +166,7 @@ PR 仍建议**单一主题**：前后端分拆为两个 PR 时，在描述中互
 - API 字段 `cover` / `icon` / `avatar` 按 **包内 → 商店缓存 → 远程** 合并后返回 `/pallas/plugin-assets/…` 或 `/pallas/store-assets/…`
 - 前端 `resolvePluginIconForRow()` **优先**使用上述 API 字段，再回退商店远程 URL 或品牌 mascot
 - bundled README 中相对路径 `assets/…` 会改写为同前缀 URL（`normalizeBundledReadmeMarkdown`）
+- 插件列表及商店视觉资源可附加 `pb_thumb=128` 或 `pb_thumb=384`，获取等比且不放大的 PNG 缩略图；无参数、其他尺寸、SVG/GIF/动画或不可生成时保留原图。README 仍使用无参数原 URL。缩略图缓存独立存于 `data/pb_webui/asset-thumbnails/`，最多 256 项、48 MiB，源文件更新后失效；磁盘不可写时仍可直接返回生成的小图。
 
 ## 提交
 
@@ -160,3 +182,26 @@ Commit 推荐：`feat(webui): 中文说明` / `fix(webui): …`
 - [WebUI 插件配置（后端）](/common/webui)
 - [WebUI API](/common/webui/api/)
 - [本地开发环境](environment.md)
+
+## 部署级外观偏好
+
+所有显式外观设置（包括表格每页数量和 Git 历史条数）通过已鉴权的控制台 API
+`GET/PATCH /preferences/ui` 保存至 Bot 数据目录下的 `pb_webui/ui-preferences`。未初始化 GET 返回默认值、
+`initialized=false`、`revision=null`，不会新建设置文件。客户端写入必须提交当前 revision，首次写入传 null；
+版本不一致返回 HTTP 409，应重新读取后提示用户处理冲突，不能静默覆盖；客户端只自动重试未冲突字段，冲突项保留服务端值并提示用户重新调整。
+
+强调色字段 `accentPreset` 支持内置色和 `custom`，`customAccent` 只接受六位十六进制颜色
+（`#RRGGBB`），统一大写，默认 `#A78BFA`。历史偏好文件缺少该字段时，读取使用默认值而不触发写入。
+背景主题遮罩 `wallpaper.scrim` 支持 0–100，默认 80；背景模糊 0–48px、玻璃模糊 0–60px、圆角 0–24px、卡片不透明度 0–1、阴影强度 0–2.5，原默认值保持不变。
+新版客户端明确切换强调色时应同时提交这两个字段；旧客户端未提交 `customAccent` 时不会覆盖已保存的
+自定义强调色，其他设置照常合并。预览只在客户端进行，保存仍须符合 revision 校验。
+
+字体偏好 `fontMode` 支持 `misans`（默认）、`system`、`custom`；`customFontFamily` 为单一本机字体名称（最多 80 字符），不保存字体文件、外部地址或 CSS。
+客户端应同时提交字体模式与名称；各客户端自行检测字体，缺失时使用系统后备字体。历史设置缺字段时读取默认值，不改写原记录。
+
+自定义背景仅存私有文件，不能使用远程地址或嵌入配置。上传 `POST /preferences/wallpaper` 为 multipart
+（`file` 和 `revision`，初始 revision 用空字符串）；文件上限 20 MiB，像素上限 1600 万，支持
+PNG/JPEG/WebP/AVIF/BMP/GIF 的静态首帧，实际解码后重新编码为 WebP。反向代理的请求体上限需略大于
+20 MiB，以容纳 multipart 开销。上传选择自定义背景并将预设设为 none；PATCH 明确选择任何预设都会清除
+自定义图。DELETE 同一路径传 JSON revision，仅删除图像；GET `/preferences/wallpaper/image?revision=图片版本`
+需要认证且不允许客户端缓存。上述路径均相对于控制台 API 前缀；设置响应均返回完整当前快照。

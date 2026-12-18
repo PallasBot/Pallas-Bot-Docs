@@ -90,11 +90,31 @@ uv run pallas ai setup
 
 也可在控制台 **数据 → 媒体 → 媒体服务** 使用安装：未安装时「下载并安装」；托管目录（`data/runtimes/pallas-bot-ai`）打开/刷新会 `git fetch` 对比远端，有更新才显示「更新 Runtime」（`git pull --ff-only` 后再 bootstrap），已是最新则只留「仅重装依赖」；成功且连接配置为空时会写入默认 `http://127.0.0.1:9099`。Docker 宿主机上自行执行（控制台不代跑）。
 
+安装确认前，控制台统一核对本机归属、系统与设备、目标权限、监听进程归属、
+官方版本、工具链、Redis 来源及所选资产清单。必要检查失败时不执行；
+未知大小和设备运行时显示待复检。计划只读取少量版本元数据，不下载模型。
+确认时重新核对，配置、端口或磁盘不足等变化要求重新确认。同一计划重复点击复用原任务。
+
+### 媒体 Redis 怎么选
+
+| 部署条件 | 操作 |
+| --- | --- |
+| 已有外部 Redis，包括本机 Docker 中的实例 | 在 **AI 仓** `.env` 显式设置 `REDIS_URL`，重新预检。外部连接不可用时先修复连接，安装器不会自动切换。 |
+| Debian 13 amd64、64 位非 root 进程、本机受管源码目录 | 未配置外部连接时，预检还会检查 `dpkg-deb`、系统共享库、目录权限和磁盘空间。计划显示将创建专用 Redis 后，确认准备凭据并启动，安装器才会下载并校验平台包。 |
+| Ubuntu、Windows、其他架构、root 运行或平台包不可用 | 为 AI 配置外部 Redis。直接运行 AI 仓脚本时的 Docker 行为与 Bot 安装器不同。 |
+| Docker 或远程 AI | 在部署 AI 的环境配置 Redis，见 [Docker 部署](/maintainer/deploy/docker)。控制台不会接管宿主机进程。 |
+
+Bot 全局 `REDIS_URL` 不会自动成为媒体连接。若预检提示冲突，核对 AI `.env`、启动进程继承的 `REDIS_URL` 和 `PALLAS_REDIS_URL`，消除冲突后重新预览。不要为安装媒体服务改写 Bot 的全局连接。控制台修改媒体 Redis 还要求本机 AI 目录属于当前用户且非符号链接；POSIX 下若目录为同组/其他用户可写，需要父目录阻止他人穿越（如 `0700` 主目录）或执行 `chmod go-w` 收紧权限，否则设置页保持只读并提示 `redis_target_untrusted`。
+
+专用实例的配置和持久化数据位于受管 AI 目录的 `.pallas-media-redis/`。备份时保留该目录和 AI `.env`，两者都含敏感信息。停机与中断恢复见 [LLM 与 AI 运维](/maintainer/operate/llm-and-ai)。
+
+
 用户向手把手与 **能力包**（对话模型拉取、媒体权重 / Docker 换 `latest`）见 [AI 扩展](/guide/ai)。
 
 | 场景 | 命令 |
 | --- | --- |
 | 仅体检 | `uv run pallas ai setup --check-only` |
+| 在符合条件的受管目录确认创建专用 Redis | `uv run pallas ai setup --managed-redis` |
 | Bot 非默认端口 | `--bot-port <port>` |
 | 媒体 + NVIDIA torch | `uv run pallas ai setup --gpu` |
 

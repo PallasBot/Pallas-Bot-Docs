@@ -17,6 +17,7 @@
   "src/common/webui/api/09-agent-platform.md",
   "src/common/webui/api/10-sharing-groups.md",
   "src/common/webui/api/11-jargon.md",
+  "src/common/webui/api/12-media-tasks.md",
   "src/common/webui/api/index.md",
   "src/deploy/faq.md",
   "src/developer/architecture/agent-lifecycle.md",
