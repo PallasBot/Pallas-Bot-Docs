@@ -107,10 +107,20 @@ extra_plugin_dirs = ["local/plugins"]
 | --- | --- | --- |
 | `docker` | 镜像部署 | 控制台应用正式 Release；持久更新用 `docker compose pull` + `up -d` |
 | `release_tag` | HEAD 在 Release tag 且干净 | WebUI「应用 Bot 更新」或 `git checkout --detach vX.Y.Z` |
-| `release_tag_dirty` | tag 上有本地改动 | 先迁定制到 `local/`；更新会 stash → checkout → stash pop |
-| `dev_clone` | 非精确 tag（如 `main`） | `git pull --ff-only --autostash` |
+| `release_tag_dirty` | tag 上有本地改动 | 先迁定制到 `local/`；手动安全更新会暂存并尝试恢复本地改动 |
+| `dev_clone` | 非精确 tag（如 `main`） | 跟随开发进度请选择分支模式；正式版安全更新切换到发布标签对应的独立提交，保留原分支 |
+
+自动更新遇到未提交改动会跳过 Bot。手动安全更新若恢复失败，请先用 `git status` 检查冲突，再用 `git stash list --format="%H %s"` 核对错误中给出的 stash 提交 ID。部分改动可能已恢复，解决冲突前不要重复执行 `git stash pop` 或重启 Bot。
+
+私聊和定时更新会等所有目标处理结束再统一安排重启。Bot 更新失败时，即使插件已更新也不会自动重启。若提示更新任务占用，请等待当前任务结束后重试，无需删除锁文件。
 
 Docker 控制台更新写入当前容器文件层，`restart` 后保留、容器重建后恢复为镜像版本。WebUI 与插件更新仍可使用。Docker 可挂载 `./pallas-bot/local/plugins:/app/local/plugins`；镜像更新只替换代码，挂载的插件与 `data/`、`config/` 保留。
+
+### 更新预检与恢复
+
+Git 更新会检查目标 Python 版本和直接依赖，不会自动改写站点虚拟环境。若缺依赖，请在独立副本切到目标提交，用 `uv sync --locked --inexact`（按需补齐原有 extras）验证后再部署。切换后的启动检查失败时不要重启；先用 `git status` 检查本地改动并备份，确认目录干净后再用错误中给出的 `git switch --detach refs/pallas/updates/<id>` 返回原提交。恢复点只保存提交，无法恢复强制重置丢弃的未提交文件。
+
+Docker 先在临时卷解包并安装隔离依赖；需要足够的临时空间和可写的程序、Python site 目录。更新失败时查看错误中的恢复提示。容器强制终止、磁盘损坏或回滚未完成时，保留数据卷并用原镜像重建；不要把半更新的容器固化为新镜像。安装检查不执行数据库迁移，不负责回滚外部数据。
 
 ### Docker 外挂插件卷
 

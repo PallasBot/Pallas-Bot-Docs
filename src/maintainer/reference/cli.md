@@ -29,6 +29,8 @@ uv run pallas sync --dev
 uv run pallas restart
 ```
 
+只想手动试用 WebUI 开发版时，运行 `uv run pallas update webui --channel dev`，选择与当前 Bot 兼容的最新开发构建。默认 `pallas update webui`（或显式 `--channel stable`）仍安装正式版，可用于切回；自动更新不会选择开发版。此命令只替换 WebUI 静态资源，无需启动或重启 Bot。
+
 升级完成后，若要补装或更新官方插件，登录控制台 **插件商店** 操作（不必为插件专门记 CLI）。
 
 ### 依赖同步
@@ -50,6 +52,12 @@ uv run pallas restart
 uv run pallas stop
 uv run pallas run unified          # 推荐默认
 ```
+
+#### 前台、后台与守护服务
+
+- `uv run pallas`、`uv run pallas run unified` 和 `uv run pallas restart` 默认在前台运行，关闭终端或按 Ctrl+C 会停止本次进程。
+- 使用 `uv run pallas -d`、`uv run pallas run unified -d` 或 `uv run pallas restart -d`（也可写 `--detach`）可转入后台。它会脱离终端并创建新会话，但不会脱离调用方的 systemd cgroup、登录会话 scope 或容器：父服务停止、会话清理或容器重启时，Bot 及辅进程仍会一起终止。`-d` 只适合临时后台运行，不提供崩溃拉起、探活重启或开机自启。
+- 长期运行请使用 `uv run pallas daemon` 并交给系统守护服务，配置见 [标准生产部署](/maintainer/deploy/deployment)；由 systemd 服务托管时，使用 `systemctl restart pallas-bot`，不要再执行 `pallas restart -d`，否则新进程不属于该服务，后续 `systemctl stop` 也无法统一管理。
 
 ## 官方插件（CLI 备选）
 

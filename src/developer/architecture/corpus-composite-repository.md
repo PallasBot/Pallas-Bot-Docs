@@ -50,7 +50,9 @@ Repeater 接话（bundle_lookup → Responder）
 
 ### ContextRepository 协议（`core/foundation/db/repository.py:41-94`）
 
-`find_by_keywords` / `context_exists_by_keywords` / `save` / `insert` / `delete_expired` / `find_for_cleanup` / `upsert_answer` / `replace_answers` / `append_ban` / `find_ban_reply_target` / `list_answers_for_group_since`。composite 与其各源都挂此协议，上层无感知。
+`find_by_keywords` / `context_exists_by_keywords` / `save` / `insert` / `delete_expired` / `prune_answers` / `upsert_answer` / `replace_answers` / `append_ban` / `find_ban_reply_target` / `list_answers_for_group_since`。composite 与其各源都挂此协议，上层无感知。
+
+每天 04:00 只清理本地语料。`prune_answers` 处理触发次数超过 100 或上次清理早于 15 天前的语料，删除出现次数 ≤ 1 且时间不晚于截止点的回答，保留其他回答及消息。PostgreSQL 和 SQLite 按主键每批最多取 500 个 ID，在同一事务内删除回答、级联删除关联消息并更新清理时间；PostgreSQL 跳过被锁定的语料，留待下次处理。MongoDB 用 `$pull` 和 `$set` 就地更新。清理后失效接话快照和组合查询缓存，不向远端同步删除。
 
 ### 复合仓库（`composite_repo.py:24-335`）
 
@@ -81,6 +83,8 @@ Repeater 接话（bundle_lookup → Responder）
 文本规范化：`text_util.plain_message_text`（去 `\x00` → 剥 `[CQ:xxx]` → 折叠空白），用于热词标名、backfill 挑句。
 
 ## 回填 / 预热 / 热词链路
+
+心跳附带热词快照时，仅在中心确认后记录成功时间（兼容旧中心未返回 `snapshot_accepted`）。网络失败在进程内保留一份快照，限同部署、同端点、同采样周期内重试；贡献关闭、配置重载或中心拒收时丢弃。控制台热词接口回退到过期缓存时附带 `stale: true`。
 
 | 链路 | 触发 | 行为 | 门禁 |
 | --- | --- | --- | --- |
@@ -138,6 +142,10 @@ Repeater 接话（bundle_lookup → Responder）
 - **慢路径**：`SlowPathTimer`（find 80ms / exists 30ms）；`record_bundle_lookup` / `record_reply_query_stages` / `record_reply_snapshot`；`remote_corpus_budget_snapshot/drain` 进 `pool_diagnostics.py:182-189`；prefetch/mirror 丢弃计数日志限频。
 
 ## 热路径与性能（Repeater 接话）
+
+复合仓库和 PG 快照按关键词失效时，同时移除缓存和该关键词的在途任务引用。已等待的调用仍可完成；只有当前注册的任务可回填缓存或设置数据库失败冷却。全量失效沿用相同规则。
+
+原始语料快照按关键词复用。普通接话的正负缓存和在途查询另按目标群、账号、原文、关键词及有效互通群集合隔离，全局模式与指定互通组分开。等待查询期间范围变化则丢弃结果；普通接话与联动还在每段调用发送 API 前核对范围摘要，旧联动载荷按全局模式处理。已交给发送队列的消息不追撤，群内连续复读不依赖共享语料。
 
 ```text
 execute_repeater_message (handlers/message.py)

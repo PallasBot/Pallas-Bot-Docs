@@ -19,6 +19,11 @@ Pallas-Bot 的可执行边界是：主仓承载运行时与产品语义；WebUI�
 
 ## 拓扑
 
+Linux 上使用 glibc 时，Bot 主进程在加载插件前通过 `mallopt` 将内存分配区上限设为 4，
+减少多线程任务结束后滞留的空闲内存。前台和后台共用该入口，不调整 embed、work 辅进程。
+如需覆盖，请在启动 Python 前设置 `MALLOC_ARENA_MAX` 或 `GLIBC_TUNABLES` 中的 `glibc.malloc.arena_max`；
+设为 `0` 可沿用 glibc 的自动选择。已创建的分配区不会被回收。
+
 ![Pallas-Bot 系统拓扑：协议端、Core、WebUI、LLM Provider、扩展与可选 AI Runtime 的协作边界](/assets/architecture-system-topology.svg)
 
 ## 层职责
@@ -53,6 +58,10 @@ Pallas-Bot 的可执行边界是：主仓承载运行时与产品语义；WebUI�
 | `docs/` | maintainer + developer 主线 |
 | `local/plugins/` | 站点私有插件（不入库） |
 | `data/` | 运行时数据（不入库） |
+
+## 版本与发布
+
+Bot 和 AI 构建时从 Git 标签推导 Python 包版本，容器构建由工作流传入同一版本。WebUI 将标签和提交写入 `console-version.json`。发布命令在本地签名，Actions 校验签名、目标提交和开发主干 CI；发布页从标签注释读取公告，提交明细取自相邻正式标签。联合发布先让 Bot `main` 包含最低兼容提交，待 WebUI 产物就绪后再发布绑定该控制台版本的 Bot。
 
 ## 数据库备份
 
@@ -95,8 +104,8 @@ SQLite 可通过 `DB_BACKEND=sqlite` 启用为单机后端，Bot 与 work 进程
 | Bot 内置 Agent 生命周期 | [agent-lifecycle.md](agent-lifecycle.md) |
 | 记忆系统：从群聊到回复 | [memory-system.md](memory-system.md) |
 | LLM 上下文注入全景 | [llm-context-injection.md](llm-context-injection.md) |
-| LLM 输出路径（@ / 接话 / 群语义风格） | [llm-output-path.md](llm-output-path.md) |
-| 群洞察与语义风格指导器 | [group-insight-semantic-style.md](group-insight-semantic-style.md) |
+| LLM 输出路径（@ / 接话 / 群回复画像） | [llm-output-path.md](llm-output-path.md) |
+| 群洞察与回复习惯 | [group-insight-semantic-style.md](group-insight-semantic-style.md) |
 | 插件骨架 | [Golden Plugin](/developer/plugin-development/golden-plugin) |
 
 入门参考：

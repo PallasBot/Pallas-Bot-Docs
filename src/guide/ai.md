@@ -95,19 +95,33 @@
 
 ### 联网搜索
 
-群里「搜一下…」「帮我搜…」会走工具 `web.search`。在 **AI 配置 → 对话策略 → 联网搜索** 配置；都留空时 Bot 会如实说搜不了。
+群里「搜一下…」「帮我搜…」会走工具 `web.search`。在 **AI 配置 → 工具 → 联网搜索** 配置；都留空时 Bot 会如实说搜不了。
 
 在「联网搜索」里先选择**主用搜索服务**，再选择多源策略：
 
-- **失败时切换备用**：主用请求失败或超时后，按「备用搜索顺序」依次尝试其它已配置服务（默认 Keenable → DeepSeek Search API → 兼容接口）；
+- **失败时切换备用**：主用请求失败或超时后，按「备用搜索顺序」依次尝试其它已配置服务（默认 Keenable → DeepSeek Search API → 兼容接口 → TinyFish）；
 - **仅使用主用**：只请求主用服务，失败直接返回 `web_search_failed`。
+- **失败或无结果时切换**：即使请求成功，若没有搜索结果也继续尝试备用服务。
+- **自动轮询**：主用和已选备用轮流作为首选，失败后按顺序尝试下一家，空结果视为成功。不同请求会发送给不同服务商。
 
-下方「服务配置」用页签切换各服务填写密钥，未配置的服务会被跳过。成功响应（包括空结果）会直接返回，不会继续回退。
+服务连续失败 3 次后暂停 60 秒。冷却结束后由下一次搜索检查恢复情况，手动测试成功也可提前恢复。仅主用模式不会绕过暂停或改用其它服务。健康统计按当前 Bot 进程内的服务请求计算，重启清零；手动测试更新最近状态，不计入成功率或平均耗时。刷新统计不会消耗搜索额度。
+
+下方「服务配置」可分别配置和测试服务。测试仅向指定服务发送固定搜索词 `Python`，使用已保存的配置，可能消耗额度。默认空结果视为成功；选「失败或无结果时切换」后会将相同搜索词继续发送给备用服务，可能额外计费。若后续服务都失败，仍返回已有的空结果。
+
+AnySearch、Firecrawl、Exa、博查需手动选为主用或加入备用顺序。AnySearch 和 Firecrawl 可分别开启匿名访问（默认关闭，按 IP 限额）；填入密钥后优先使用密钥，认证失败不会转为匿名请求。未配置的服务会被跳过。
 
 | 字段 | 示例 |
 | --- | --- |
 | Keenable 搜索密钥（可选） | 在 Keenable 控制台复制 |
 | DeepSeek Search API 密钥（可选） | DeepSeek API Key；固定请求官方独立 Search API |
+| TinyFish 搜索密钥（可选） | 在 [TinyFish 控制台](https://agent.tinyfish.ai/api-keys) 创建 |
+| AnySearch | `ANYSEARCH_API_KEY` 或开启 `ANYSEARCH_ANONYMOUS` |
+| Firecrawl | `FIRECRAWL_API_KEY` 或开启 `FIRECRAWL_ANONYMOUS` |
+| Exa | `EXA_API_KEY` |
+| 博查 | `BOCHA_API_KEY` |
+| Jina | `JINA_API_KEY` |
+| Brave Search | `BRAVE_API_KEY` |
+| 阶跃 StepSearch | `STEPSEARCH_API_KEY`，使用独立网页搜索接口 |
 
 也可使用 [Tavily](https://app.tavily.com) 或其它兼容接口（`POST` + JSON `{"query":"…"}` + `Authorization: Bearer …`），填写接口地址与密钥：
 
@@ -118,7 +132,9 @@
 
 DeepSeek 使用独立 Search API：`POST https://api.deepseek.com/v1/tools/search`，只发送搜索词，默认取 5 条且不抓取网页正文。官方要求 query 为 1–128 个 Unicode 字符；更长时会跳过 DeepSeek、原样尝试后续后端，不会截断搜索词；没有可用后备时返回 `web_search_failed`。当前官方价格为每 1,000 次成功且有结果的请求 5 元；空结果不计费。搜索专用密钥 `DEEPSEEK_SEARCH_API_KEY` 与模型用途的 `DEEPSEEK_API_KEY` 分开，后者不会启用搜索。不要把 DeepSeek 密钥填入 `TAVILY_API_KEY`。这与由 DeepSeek 模型服务端执行的[联网工具](https://api-docs.deepseek.com/zh-cn/guides/web_tools/)不同：服务端工具不另收搜索费，仅计模型 Token；当前 `web.search` 采用独立 Search API，不会自动启用模型服务端工具。详见 DeepSeek 的[搜索 API 文档](https://api-docs.deepseek.com/zh-cn/guides/search/)。
 
-并确认 **AI 配置 → 对话** 中允许对话调用工具。环境变量键为 `KEENABLE_API_KEY`、`DEEPSEEK_SEARCH_API_KEY`、`WEB_SEARCH_API_URL`、`TAVILY_API_KEY`；主用与回退顺序可用 `WEB_SEARCH_PROVIDER`、`WEB_SEARCH_STRATEGY`、`WEB_SEARCH_FALLBACK_ORDER` 调整。搜索词会发送给对应服务，可能包含消息中的内容；不要搜索个人信息或其它敏感内容。使用 Keenable 前请查看其[数据隐私说明](https://docs.keenable.ai/data-privacy)；使用 DeepSeek、Tavily 或其它服务时请查看对应服务商的隐私政策。
+TinyFish 使用 TinySearch（TinyFish 面向 Agent 的网页搜索 API）：`GET https://api.search.tinyfish.ai?query=…`，以 `X-API-Key` 发送密钥，并附带固定请求头 `X-TF-Client-Name: Pallas-Bot`（只标识来源，不含用户数据）。不指定地区与语言，按 TinyFish 默认（美国、英文）返回；结果仍截取前 8 条。搜索词超过 2000 字符时跳过 TinyFish、原样尝试后续后端，不会截断。
+
+并确认 **AI 配置 → 对话** 中允许对话调用工具。环境变量键为 `KEENABLE_API_KEY`、`DEEPSEEK_SEARCH_API_KEY`、`WEB_SEARCH_API_URL`、`TAVILY_API_KEY`、`TINYFISH_API_KEY`；主用与回退顺序可用 `WEB_SEARCH_PROVIDER`、`WEB_SEARCH_STRATEGY`、`WEB_SEARCH_FALLBACK_ORDER` 调整。搜索词会发送给对应服务，可能包含消息中的内容；不要搜索个人信息或其它敏感内容。使用 Keenable 前请查看其[数据隐私说明](https://docs.keenable.ai/data-privacy)；使用 DeepSeek、Tavily、TinyFish 或其它服务时请查看对应服务商的隐私政策。
 
 ### 工具：何时交给模型
 

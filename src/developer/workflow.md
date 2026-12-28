@@ -21,7 +21,7 @@
 
 ## 分支与 PR
 
-- 日常开发：从 `main` 或 `dev` 拉分支，向目标分支提 PR
+- 日常开发：从 `dev` 拉分支，向 `dev` 提 PR。发布时只快进 `main`，版本与公告由签名标签提供，详见[发版流程](https://github.com/PallasBot/Pallas-Bot/blob/dev/docs/skills/pallas-release/SKILL.md)
 - **一个 PR 只解决一类问题**（功能 / 修复 / 文档 / 重构勿混杂）
 - **最小必要改动**：避免无关格式化、大范围重排；历史问题在说明里标注「历史遗留」与「本次引入」
 
@@ -55,6 +55,30 @@ uv run pytest   # 若改动涉及已有测试覆盖的行为
 ### WebUI / 控制台页面
 
 改动 **Pallas-Bot-WebUI** 或主仓内嵌控制台静态资源时，须在 **≤560px** 窄屏下自检布局。见 [WebUI 前端开发](webui.md)。
+
+## 测试数量预算
+
+`uv run python tools/check_test_budget.py` 统计测试文件与 pytest 全量收集用例数。预警线见 `pyproject.toml` 的 `[tool.test_budget]`；超出时仅提示审查，不阻断 CI，也无需在普通 PR 中调整预算。收集失败、真实回归失败及安全审计仍须通过。优先审查重复覆盖、真实回归价值及实际耗时，不为数量指标删减有效测试。
+
+## CI 性能预算与三仓审计
+
+Bot、WebUI、AI 共用只读统计入口（无需安装项目依赖）：
+
+```bash
+python tools/report_ci_performance.py --save-dir /tmp/pallas-ci-baseline
+python tools/report_ci_performance.py --input-dir /tmp/pallas-ci-baseline --json
+python tools/report_ci_performance.py --repo Pallas-Bot-AI --event all --workflow "Docker Build and Push"
+```
+
+默认分析各仓 `dev` 最新 50 条 push 运行（按工作流名过滤），抽取最近 6 次完成的成功/失败 Job 与步骤；用 `--since 2026-12-24T04:00:00Z` / `--until` 隔离改造前后时间窗口；API 额度不足时可使用已授权的 `GH_TOKEN` 或 `--jobs 0`。运行耗时是 Actions 创建到最终更新时间（WebUI 包含开发包发布），不是精确的 git push 到必需检查通过耗时；首个 Job 等待包含调度，不能用来推断各依赖 Job 的纯排队时长。另从成功 CI 的 Job 明细中统计最后一个验证 Job 完成时刻（WebUI 不含 publish-dev），作为验证完成耗时的近似值。P95 使用 nearest-rank；成功、失败、取消分别统计，重跑的运行仅计状态不计耗时，少于 5 次成功不判定预算。
+
+| 仓库 | 初始 P95 观察预算 | 2026-12-24 P95 基线 |
+| --- | ---: | ---: |
+| Bot | 280 s | 278 s（37 次成功） |
+| WebUI | 195 s | 185 s（42 次成功） |
+| AI | 240 s | 235 s（12 次成功） |
+
+性能预算仅作提醒，不替代安全扫描、回归或发版门禁。先记录相同工作流与事件、相近变更范围、冷/热缓存各至少 3 次；比较新旧 P50/P95 与实际关键步骤耗时，缓存上传与恢复计入，确认全量测试数、真实浏览器/Docker 验收和发布产物均不减少，再调整预算。GitHub 托管 runner 的耗时不是账单金额；不为追求预算降低检查等级或取消正式发版检查。
 
 ## 文档写作
 

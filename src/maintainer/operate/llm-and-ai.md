@@ -66,30 +66,11 @@ flowchart TD
 - `true` 只是兼容补充，不是强制关闭；上游仍可能忽略。CPA 需其自身模型档位包含 `none`。
 - 从旧固定 CPA 补丁迁移时，先暂停该模型调用，切换新版本后通过新 API 设置已验证模型的开关并读回确认 `true`，再恢复调用。旧版本 API 会丢弃这个新字段，不能提前用旧 API 预写；未完成迁移会失去旧补丁同时发送 `none` 的效果。新建或未设置的模型默认 `false`。
 
-## 群洞察与语义风格
+## 群洞察与回复习惯
 
-群表达画像和普通 LLM 对话是两条不同的后台链路。消息先写入 `message` 表，主进程约每 6 小时扫描活跃群并向 `work aux` 投递 `group.insight` 任务；work aux 再批量标注新发现的真人接话，成功后更新语义样本和画像。因此，配置刚打开或群里刚产生新对话后，页面不会立即出现结果。
+在「学习」页核对目标群的画像采集开关与当前账号的使用开关。`group_style_refresh` 通常每 20 分钟刷新有变化的群，数据保存在 `group_config.style_profile`。
 
-| 项目 | 默认 / 位置 | 说明 |
-| --- | --- | --- |
-| 语义标注每日预算 | `LLM_SEMANTIC_STYLE_REALTIME_DAILY_LIMIT`，600 次/天 | 按实际 LLM 请求计数；批量请求算 1 次，retry 另计 |
-| 语义样本 | `data/pb_webui/repeater_semantic_style/examples.jsonl` | 通过质量判断的前句→接话样本 |
-| 语义画像 | `data/pb_webui/repeater_semantic_style/profiles.json` | 按 Bot × 群 × 场景重建的注入数据 |
-| 增量游标 | `data/pb_webui/repeater_semantic_style/semantic_style_group_cursors.json` | 记录各 Bot/群已处理到的消息时间 |
-| 预算计数 | `data/pb_webui/repeater_semantic_style/semantic_style_label_budget.json` | 按天记录已占用的标注请求数 |
-
-### 群表达页面没有数据
-
-按下面顺序判断：
-
-1. 页面选择的 `bot` 和 `group` 是否是目标范围。语义画像按 Bot × 群隔离，同一群的另一只 Bot 可能还没有样本。
-2. 是否只等待了几分钟。语义扫描约 6 小时一轮，样本标注还要经过 work aux 消费；短时间没有新增属于正常情况。
-3. 用 `uv run pallas logs -f --all` 或查看 `data/pallas_work/logs/work.log`，确认主进程是否记录「群洞察扫描已入队」，以及 work aux 是否记录产出、预算跳过或失败；产出日志为 debug 级别时可能不会显示在默认日志级别中。
-4. 查看 `data/pb_webui/repeater_semantic_style/` 下的 `profiles.json`、`examples.jsonl` 和游标文件，区分“没有合格样本”和“任务未执行”。
-
-「回复形态」不读取语义样本画像，而是由 `group_style_refresh` 根据群消息统计独立刷新，通常约 20 分钟一轮。语义样例有数据但回复形态为空，或二者更新时间不同，不代表同一条链路故障。
-
-预算达到上限时，日志会记录软跳过；任务不会记为失败，也不会推进语义游标，下一天自动继续。LLM 请求失败或 retry 失败同样不会推进游标。
+旧版语义标注预算不再生效，历史样本原地保留。黑话和协议观察仍使用原目录中的检查点及协议数据，请勿整目录删除。详见[群洞察与回复习惯](/developer/architecture/group-insight-semantic-style)。
 
 ## 按现象检查
 
@@ -150,7 +131,6 @@ flowchart TD
 | `LLM_EMBEDDING_MODEL` | `stub` | 模型标识；`stub` 为占位。`openai` 且仍写 stub 时实际用 `text-embedding-3-small`；`local` 时可留 stub（默认 `BAAI/bge-small-zh-v1.5`） |
 | `LLM_EMBEDDING_PROVIDER_ID` | （空） | Provider 名册 id；选中后走该线路的 base_url/密钥。空则回落对话主线 |
 | `LLM_EMBEDDING_BASE_URL` / `API_KEY` | （空） | 可选手填；覆盖名册 / 对话主线 |
-| `LLM_EMBEDDING_API_BACKENDS` | `[]` | 备线 JSON；由「Embedding 线路」面板维护 |
 
 ### 怎么开真实 Embedding
 
@@ -210,7 +190,7 @@ LLM_EMBEDDING_PROVIDER=local
 
 群里「搜一下…」却说搜不了，或日志出现 `web_search_unconfigured`：
 
-1. **AI 配置 → 对话策略 → 联网搜索**：是否已填 `KEENABLE_API_KEY`、`DEEPSEEK_SEARCH_API_KEY`，或 `WEB_SEARCH_API_URL` 与 `TAVILY_API_KEY` 两项都已填
+1. **AI 配置 → 工具 → 联网搜索**：检查服务是否在主用或备用顺序中、是否已配置密钥（兼容接口还需地址，AnySearch 和 Firecrawl 也可显式开启匿名访问）。保存后单独测试目标服务。
 2. 用后备接口时地址是否为完整 URL（Tavily 为 `https://api.tavily.com/search`，须含 `/search`）  
 3. 搜索词会发送到配置的第三方服务，请勿提交个人或敏感内容；使用 Keenable 前请阅读其[数据隐私说明](https://docs.keenable.ai/data-privacy)
 4. 同页 **允许调用工具**（`LLM_TOOLS_ENABLED`）是否开启
